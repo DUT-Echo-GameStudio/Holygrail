@@ -48,6 +48,10 @@ whenToUse: 当任务涉及 QFramework、Unity 项目架构、CodeGenKit 绑定�
 
 ## 3. 代码和文件规则
 
+- **HolyGrail Utility 命名约定**适用于项目自有工具类型。QFramework 架构 Utility 统一以 `Utility` 结尾，实现 `IUtility`，由 `Global` 通过 `RegisterUtility` 注册，调用方通过 `this.GetUtility<T>()` 或 `Global.Interface.GetUtility<T>()` 获取。
+- 名称未以 `Utility` 结尾的工具归为自定义工具。可放在 `Assets/Scripts/Utility/`，按需作为普通 C# 类使用，或作为 `MonoBehaviour` 挂载并通过 Inspector 或组件引用接入。目录名只用于归档。
+- `FloatingTextUtility`、`BehaviourTreeUtility` 属于架构 Utility，`InteractArea`、`EntityInfoDisplay` 属于自定义挂载组件。QFramework 官方示例和第三方代码沿用各自的命名。
+
 - 自洽命名，遵循项目现有命名空间和目录；不要为“统一”重命名已有文件。
 - **MonoBehaviour 的类名必须与文件名一致，一个文件只放一个 MonoBehaviour**。Fungus 自定义 Command 也一样；否则打包后可能出现脚本缺失或 player 启动崩溃。
 - 视图逻辑放在 `Xxx.cs`；`Xxx.Designer.cs` 只放 Bind/OtherBinds 生成的字段，不写业务逻辑。

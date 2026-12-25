@@ -5,12 +5,10 @@ namespace Holygrail
 {
     public partial class InteractComponent : ViewController
     {
-        public float InteractionRadius = 2.8f;
-        public float MaxHeightDifference = 0.8f;
         public LayerMask InteractableLayers = 1 << 7;
         public KeyCode InteractKey = KeyCode.E;
 
-        private readonly Collider[] mColliders = new Collider[8];
+        private readonly Collider[] mColliders = new Collider[16];
         private IStoryModel mStory;
         private IInteractable mTarget;
         private string mLastPrompt = "";
@@ -53,29 +51,21 @@ namespace Holygrail
 
         private void FindNearest()
         {
+            var feet = transform.position + Vector3.up * 0.03f;
             int count = Physics.OverlapSphereNonAlloc(
-                transform.position + Vector3.up * 0.8f,
-                InteractionRadius,
+                feet,
+                0.04f,
                 mColliders,
                 InteractableLayers,
                 QueryTriggerInteraction.Collide);
 
             IInteractable nearest = null;
             float nearestDistance = float.MaxValue;
-            float playerBaseY = transform.position.y;
 
             for (int i = 0; i < count; i++)
             {
                 var collider = mColliders[i];
-                var interactable = collider.GetComponentInParent<IInteractable>();
-                if (interactable == null)
-                {
-                    continue;
-                }
-
-                // 用目标碰撞体的底部和玩家脚底比较，而不是用角色中心点。
-                // 这样玩家上到楼梯/二层后，不会隔着高度和下面的人物互动。
-                if (Mathf.Abs(playerBaseY - collider.bounds.min.y) > MaxHeightDifference)
+                if (!collider.TryGetComponent<InteractArea>(out var area) || !area.TryGetTarget(feet, out var interactable))
                 {
                     continue;
                 }

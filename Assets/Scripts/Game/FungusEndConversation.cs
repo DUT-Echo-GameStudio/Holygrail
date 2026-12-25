@@ -12,11 +12,16 @@ namespace Holygrail
         public string endingTitle = "";
         [TextArea(3, 6)] public string endingSummary = "";
         public bool isEnding = false;
+        public string directorChoiceId = "";
 
         public override void OnEnter()
         {
+            var sessionId = string.IsNullOrEmpty(directorChoiceId)
+                ? 0
+                : Global.Interface.GetModel<IStoryModel>().ActiveDirectorDialogueId;
             Global.Interface.SendCommand(
-                new EndDialogueCommand(endingId, endingTitle, endingSummary, isEnding));
+                new EndDialogueCommand(endingId, endingTitle, endingSummary, isEnding,
+                    sessionId, choiceId: directorChoiceId));
             Continue();
         }
 

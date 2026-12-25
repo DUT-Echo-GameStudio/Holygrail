@@ -12,18 +12,16 @@ namespace Holygrail
         public string PromptFormat = "[E] 与{0}交谈";
         public float LabelHeight = 2.9f;
 
-        public Transform Transform => transform;
         public string Id => NpcId;
+        public Transform Transform => transform;
         string IInteractable.DisplayName => DisplayName;
 
         public string GetPrompt()
         {
-            if (NpcId == "beacon" &&
-                !Global.Interface.GetSystem<IStoryRuleSystem>().CanAccessFinale)
+            if (Id == "beacon" && !Global.Interface.GetSystem<IStoryRuleSystem>().CanAccessFinale)
             {
                 return "[E] 查看回响（还缺少信息）";
             }
-
             return string.Format(PromptFormat, DisplayName);
         }
 
@@ -33,9 +31,8 @@ namespace Holygrail
             {
                 return;
             }
-
-            string block = Global.Interface.GetSystem<IStoryRuleSystem>().ResolveDialogueBlock(NpcId);
-            Global.Interface.SendCommand(new StartDialogueCommand(NpcId, DisplayName, block));
+            var block = Global.Interface.GetSystem<IStoryRuleSystem>().ResolveDialogueBlock(Id);
+            Global.Interface.SendCommand(new StartDialogueCommand(Id, DisplayName, block));
         }
     }
 }

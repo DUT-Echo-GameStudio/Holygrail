@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using Fungus;
 using QFramework;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.TextCore.LowLevel;
 using Object = UnityEngine.Object;
 
 namespace Holygrail.EditorTools
@@ -21,10 +24,15 @@ namespace Holygrail.EditorTools
         private const string SkyboxPath = "Assets/Art/Environment/Skybox/SkyboxLiteWarm.mat";
         private const string VolumeProfilePath = "Assets/Settings/SampleSceneProfile.asset";
         private const string BuildPath = "Builds/CUSGA_EchoStation.exe";
+        private const string DebugBuildPath = "Builds/EntityDebug/CUSGA_EchoStation.exe";
+        private const string EntityInfoFontPath = "Assets/Fonts/EntityInfo SDF.asset";
 
         private const string MatOrangeCapsule = "Assets/Art/Materials/Capsule_Orange.mat";
         private const string MatTealCapsule = "Assets/Art/Materials/Capsule_Teal.mat";
         private const string MatBeaconCapsule = "Assets/Art/Materials/Capsule_Beacon.mat";
+        private const string MatPirateCapsule = "Assets/Art/Materials/Capsule_Pirate.mat";
+        private const string PiratePrefabPath = "Assets/Art/Prefab/PirateEnemy.prefab";
+        private const string NavMeshPath = "Assets/Scenes/StationNavMesh.asset";
 
         [MenuItem("CUSGA/Rebuild Demo Scene")]
         public static void BuildSceneMenu()
@@ -45,6 +53,18 @@ namespace Holygrail.EditorTools
             BuildWindows();
         }
 
+        [MenuItem("CUSGA/Build Windows Debug Demo")]
+        public static void BuildDebugDemo()
+        {
+            BuildWindows(DebugBuildPath, BuildOptions.Development);
+        }
+
+        public static void BuildAllDebug()
+        {
+            BuildScene();
+            BuildDebugDemo();
+        }
+
         public static void BuildScene()
         {
             AssetDatabase.Refresh();
@@ -59,10 +79,13 @@ namespace Holygrail.EditorTools
             {
                 Debug.LogError("[CUSGA] Font not found: " + FontPath);
             }
+            var entityInfoFont = BuildEntityInfoFont(font);
 
             Material orangeCapsule = CreateOrUpdateMaterial(MatOrangeCapsule, new Color(0.94f, 0.42f, 0.12f), new Color(0.14f, 0.045f, 0.006f), 0.42f, 0.05f);
             Material tealCapsule = CreateOrUpdateMaterial(MatTealCapsule, new Color(0.13f, 0.61f, 0.57f), new Color(0.015f, 0.09f, 0.075f), 0.45f, 0.05f);
             Material beaconCapsule = CreateOrUpdateMaterial(MatBeaconCapsule, new Color(0.37f, 0.34f, 0.65f), new Color(0.055f, 0.05f, 0.15f), 0.58f, 0.1f);
+            Material pirateCapsule = CreateOrUpdateMaterial(MatPirateCapsule, new Color(0.46f, 0.23f, 0.31f),
+                new Color(0.04f, 0.012f, 0.02f), 0.4f, 0.08f);
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             ConfigureLighting();
@@ -79,10 +102,14 @@ namespace Holygrail.EditorTools
                 CreateFallbackGround();
             }
 
+            BakeStationNavigation();
+
             var robot = CreateRobotPlayer();
             robot.transform.position = new Vector3(4.27f, 0.05f, 2.2f);
             robot.transform.rotation = Quaternion.identity;
             var player = robot.AddComponent<Player>();
+            var playerCombat = robot.AddComponent<PlayerCombat>();
+            playerCombat.Configure(font);
             SetupView(player, "Player");
             var interactor = robot.AddComponent<InteractComponent>();
             SetupView(interactor, "InteractComponent");
@@ -90,6 +117,7 @@ namespace Holygrail.EditorTools
             AddOtherBind(robot, "AnimatorComponent", robot.GetComponent<Animator>());
             SetField(player, "Controller", robot.GetComponent<CharacterController>());
             SetField(player, "AnimatorComponent", robot.GetComponent<Animator>());
+            AddEntityInfo(robot.transform, 1.85f, entityInfoFont);
             Character chanRobot = ConfigureCharacter(robot.AddComponent<Character>(), "小机器人", new Color(0.74f, 0.9f, 1f));
 
             var orange = CreateCapsuleCharacter("阿橙", "orange", "阿橙", "橙 · 维护员",
@@ -102,6 +130,12 @@ namespace Holygrail.EditorTools
             Character chanOrange = orange.GetComponent<Character>();
             Character chanTeal = teal.GetComponent<Character>();
             Character chanEcho = beacon.GetComponent<Character>();
+            var behaviours = BuildCombatBehaviours();
+            AddNpcTree(orange, behaviours, 1.25f);
+            AddNpcTree(teal, behaviours, 0.85f);
+            AddEntityInfo(orange.transform, 2.7f, entityInfoFont);
+            AddEntityInfo(teal.transform, 2.7f, entityInfoFont);
+            var piratePrefab = BuildPiratePrefab(pirateCapsule, behaviours, entityInfoFont);
 
             var dialogueGo = new GameObject("Dialogue");
             var dialogue = dialogueGo.AddComponent<DialogueController>();
@@ -113,7 +147,13 @@ namespace Holygrail.EditorTools
             SetField(dialogue, "Flowchart", flowchart);
             SetField(dialogue, "DialogueFont", font);
 
+            var directorGo = new GameObject("StationDirector");
+            directorGo.transform.position = new Vector3(4.27f, 0.05f, 9.9f);
+            var director = directorGo.AddComponent<DirectorController>();
+            director.Configure(playerCombat, orange, teal, piratePrefab, font);
             var cameraController = CreateCamera(player);
+            cameraController.UnlockCursorOnStart = true;
+            directorGo.AddComponent<DirectorDebugUI>().Configure(director, font, cameraController);
             AddOtherBind(cameraController.gameObject, "Player", player);
             SetField(cameraController, "Player", player);
 
@@ -133,27 +173,57 @@ namespace Holygrail.EditorTools
             Debug.Log("[CUSGA] Scene built: " + ScenePath + " | Blocks=" + flowchart.GetComponents<Block>().Length);
         }
 
-        public static void BuildWindows()
+        private static void BakeStationNavigation()
+        {
+            var sources = new List<NavMeshBuildSource>();
+            var bounds = new Bounds(new Vector3(4f, 4f, 10f), new Vector3(120f, 45f, 120f));
+            NavMeshBuilder.CollectSources(bounds, 1 << 0, NavMeshCollectGeometry.PhysicsColliders, 0,
+                new List<NavMeshBuildMarkup>(), sources);
+            var settings = NavMesh.GetSettingsByID(0);
+            settings.agentRadius = 0.45f;
+            settings.agentHeight = 1.9f;
+            settings.agentClimb = 0.55f;
+            settings.agentSlope = 48f;
+            settings.overrideVoxelSize = true;
+            settings.voxelSize = 0.08f;
+            var data = AssetDatabase.LoadAssetAtPath<NavMeshData>(NavMeshPath);
+            if (data == null)
+            {
+                data = new NavMeshData(settings.agentTypeID);
+                AssetDatabase.CreateAsset(data, NavMeshPath);
+            }
+            if (!NavMeshBuilder.UpdateNavMeshData(data, settings, sources, bounds))
+            {
+                throw new InvalidOperationException("Station NavMesh bake failed.");
+            }
+            EditorUtility.SetDirty(data);
+            new GameObject("Station Navigation").AddComponent<StationNavMesh>().Configure(data);
+            Debug.Log($"[CUSGA] Station NavMesh: {sources.Count} collider sources.");
+        }
+
+        public static void BuildWindows() => BuildWindows(BuildPath, BuildOptions.None);
+
+        private static void BuildWindows(string path, BuildOptions buildOptions)
         {
             if (!File.Exists(ScenePath))
             {
                 BuildScene();
             }
 
-            Directory.CreateDirectory("Builds");
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { ScenePath },
-                locationPathName = BuildPath,
+                locationPathName = path,
                 target = BuildTarget.StandaloneWindows64,
-                options = BuildOptions.None
+                options = buildOptions
             };
 
             var report = BuildPipeline.BuildPlayer(options);
             Debug.Log("[CUSGA] Build result: " + report.summary.result +
                       " | errors=" + report.summary.totalErrors +
                       " | size=" + report.summary.totalSize +
-                      " | output=" + BuildPath);
+                      " | output=" + path);
 
             if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
             {
@@ -279,7 +349,7 @@ namespace Holygrail.EditorTools
 
         private static NpcInteractable CreateCapsuleCharacter(string objectName, string npcId, string displayName,
             string roleText, Color labelColor, Vector3 position, float scaleX, float scaleY, float scaleZ,
-            Material bodyMaterial)
+            Material bodyMaterial, bool interactive = true)
         {
             var capsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             capsule.name = objectName;
@@ -296,9 +366,115 @@ namespace Holygrail.EditorTools
             interactable.PromptFormat = "[E] 与{0}交谈";
             interactable.LabelHeight = npcId == "beacon" ? 1.95f : 2.45f;
 
-            var character = capsule.AddComponent<Character>();
-            ConfigureCharacter(character, displayName, labelColor);
+            if (interactive)
+            {
+                var areaObject = new GameObject("InteractArea");
+                areaObject.layer = 7;
+                areaObject.transform.SetParent(capsule.transform, false);
+                var area = areaObject.AddComponent<InteractArea>();
+                area.Configure(interactable);
+                area.Bounds.isTrigger = true;
+                area.Bounds.center = new Vector3(0f, (0.39f - position.y) / scaleY, 0f);
+                area.Bounds.size = new Vector3(4.5f / scaleX, 1f / scaleY, 4.5f / scaleZ);
+                ConfigureCharacter(capsule.AddComponent<Character>(), displayName, labelColor);
+            }
             return interactable;
+        }
+
+        private static PirateEnemy BuildPiratePrefab(Material material, Behaviour[] behaviours, TMP_FontAsset entityInfoFont)
+        {
+            var npc = CreateCapsuleCharacter("PirateEnemy", "pirate", "海盗", "", Color.white,
+                Vector3.zero, 1f, 1f, 1f, material, false);
+            var enemy = npc.gameObject.AddComponent<PirateEnemy>();
+            var agent = npc.gameObject.AddComponent<NavMeshAgent>();
+            agent.radius = 0.45f;
+            agent.height = 1.9f;
+            agent.baseOffset = 1f;
+            agent.acceleration = 16f;
+            agent.stoppingDistance = 1.35f;
+            agent.updateRotation = false;
+            enemy.Configure(AddNpcTree(npc, behaviours, 1f));
+            AddEntityInfo(npc.transform, 1.3f, entityInfoFont);
+            var prefab = PrefabUtility.SaveAsPrefabAsset(npc.gameObject, PiratePrefabPath);
+            Object.DestroyImmediate(npc.gameObject);
+            return prefab.GetComponent<PirateEnemy>();
+        }
+
+        private static void AddEntityInfo(Transform entity, float height, TMP_FontAsset font)
+        {
+            var display = new GameObject("EntityInfoDisplay");
+            display.transform.SetParent(entity, false);
+            display.AddComponent<EntityInfoDisplay>().Configure(entity, font, height);
+        }
+
+        private static TMP_FontAsset BuildEntityInfoFont(Font source)
+        {
+            var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(EntityInfoFontPath);
+            if (font != null || source == null) return font;
+
+            font = TMP_FontAsset.CreateFontAsset(source, 48, 6, GlyphRenderMode.SDFAA, 512, 512,
+                AtlasPopulationMode.Dynamic, false);
+            if (font == null) throw new InvalidOperationException("Entity Info TMP font creation failed.");
+            font.name = "EntityInfo SDF";
+            font.atlasTexture.name = "EntityInfo Atlas";
+            font.material.name = "EntityInfo Material";
+            AssetDatabase.CreateAsset(font, EntityInfoFontPath);
+            AssetDatabase.AddObjectToAsset(font.atlasTexture, font);
+            AssetDatabase.AddObjectToAsset(font.material, font);
+            if (!font.TryAddCharacters("血量攻击力速度行为待机追击前摇收招绕行防御失衡撤退恢复 ·0123456789/.-?"))
+            {
+                throw new InvalidOperationException("Entity Info TMP font is missing required glyphs.");
+            }
+            EditorUtility.SetDirty(font);
+            return font;
+        }
+
+        private static NpcBehaviourTree AddNpcTree(NpcInteractable npc, Behaviour[] behaviours, float aggression)
+        {
+            var child = new GameObject("BehaviourTree");
+            child.transform.SetParent(npc.transform, false);
+            var tree = child.AddComponent<NpcBehaviourTree>();
+            tree.Configure(npc, behaviours, aggression);
+            return tree;
+        }
+
+        private static Behaviour[] BuildCombatBehaviours()
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+                AssetDatabase.CreateFolder("Assets", "Resources");
+            if (!AssetDatabase.IsValidFolder("Assets/Resources/Behaviours"))
+                AssetDatabase.CreateFolder("Assets/Resources", "Behaviours");
+
+            return new[]
+            {
+                LoadBehaviour(DirectorBehavior.Hunt, 2.65f, 1.65f),
+                LoadBehaviour(DirectorBehavior.Attack, 0f, 1.85f, 0.75f, 30f),
+                LoadBehaviour(DirectorBehavior.Guard, 0f, 0f),
+                LoadBehaviour(DirectorBehavior.Strafe, 1.8f, 0f),
+                LoadBehaviour(DirectorBehavior.Retreat, 2.1f, 3.2f),
+                LoadBehaviour(DirectorBehavior.Recover, 38f, 3.2f),
+                LoadBehaviour(DirectorBehavior.Stagger, 0f, 0f),
+                LoadBehaviour(DirectorBehavior.Wait, 0f, 0f)
+            };
+        }
+
+        private static Behaviour LoadBehaviour(DirectorBehavior action, float speed, float range,
+            float duration = 0.5f, float staminaCost = 0f)
+        {
+            var path = $"Assets/Resources/Behaviours/{action}.asset";
+            var behaviour = AssetDatabase.LoadAssetAtPath<Behaviour>(path);
+            if (behaviour != null)
+            {
+                return behaviour;
+            }
+            behaviour = ScriptableObject.CreateInstance<Behaviour>();
+            behaviour.Action = action;
+            behaviour.Speed = speed;
+            behaviour.Range = range;
+            behaviour.Duration = duration;
+            behaviour.StaminaCost = staminaCost;
+            AssetDatabase.CreateAsset(behaviour, path);
+            return behaviour;
         }
 
         private static Character ConfigureCharacter(Character character, string displayName, Color nameColor)
@@ -352,7 +528,9 @@ namespace Holygrail.EditorTools
                 "orange_intro", "orange_accept", "orange_wait", "orange_decline", "orange_repeat",
                 "teal_intro", "teal_accept", "teal_decline", "teal_wait", "teal_repeat",
                 "beacon_locked", "finale_best", "finale_normal",
-                "ending_best", "ending_broadcast", "ending_silence", "after_ending"
+                "ending_best", "ending_broadcast", "ending_silence", "after_ending",
+                DirectorController.OrangeInvitation, DirectorController.TealInvitation,
+                "director_orange_accept", "director_orange_decline", "director_teal_accept", "director_teal_decline"
             };
 
             for (int i = 0; i < orderedNames.Count; i++)
@@ -453,12 +631,32 @@ namespace Holygrail.EditorTools
             AddSay(flowchart, afterEnding, echo, "本轮对话已经结束。");
             AddEnd(flowchart, afterEnding, "", "", "", false);
 
+            AddInvitation(flowchart, blocks[DirectorController.OrangeInvitation], blocks["director_orange_accept"],
+                blocks["director_orange_decline"], orange,
+                "信标前只能留两个人。让我跟你一起查北岸的求救信号吧。我懂设备，你帮我留意周围。");
+            AddInvitation(flowchart, blocks[DirectorController.TealInvitation], blocks["director_teal_accept"],
+                blocks["director_teal_decline"], teal,
+                "那段求救信号每隔几分钟就重复一次。和我结盟吧，我们先弄清楚是谁在发信号。");
+
+
             foreach (var block in blocks.Values)
             {
                 block.UpdateIndentLevels();
             }
 
             return flowchart;
+        }
+
+        private static void AddInvitation(Flowchart flowchart, Block entry, Block accept, Block decline,
+            Character speaker, string invitation)
+        {
+            AddSay(flowchart, entry, speaker, invitation);
+            AddMenu(flowchart, entry, "好，我们一起查。", accept);
+            AddMenu(flowchart, entry, "我想先单独行动。", decline);
+            AddSay(flowchart, accept, speaker, "说定了。查到线索就互相通报。");
+            AddCommand<FungusEndConversation>(flowchart, accept).directorChoiceId = "accept";
+            AddSay(flowchart, decline, speaker, "明白。我会在附近继续查，有线索再告诉你。");
+            AddCommand<FungusEndConversation>(flowchart, decline).directorChoiceId = "decline";
         }
 
         private static T AddCommand<T>(Flowchart flowchart, Block block) where T : Command

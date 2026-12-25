@@ -4,6 +4,7 @@ namespace Holygrail
 {
     public interface IStoryModel : IModel
     {
+        long ActiveDirectorDialogueId { get; set; }
         BindableProperty<bool> IsDialogueActive { get; }
         BindableProperty<string> ActiveNpcId { get; }
         BindableProperty<string> ActiveNpcName { get; }

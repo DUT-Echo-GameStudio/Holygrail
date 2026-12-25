@@ -17,6 +17,8 @@ namespace Holygrail
 
             this.RegisterEvent<DialogueStartedEvent>(OnDialogueStarted)
                 .UnRegisterWhenGameObjectDestroyed(gameObject);
+            this.RegisterEvent<DialogueFinishedEvent>(OnDialogueFinished)
+                .UnRegisterWhenGameObjectDestroyed(gameObject);
             mStory.IsDialogueActive.Register(OnDialogueActiveChanged)
                 .UnRegisterWhenGameObjectDestroyed(gameObject);
         }
@@ -26,7 +28,24 @@ namespace Holygrail
             if (!mDialogueUi.ExecuteBlock(Flowchart, started.BlockName))
             {
                 this.SendCommand(new EndDialogueCommand("", "对话启动失败",
-                    "Fungus Flowchart 中找不到 Block：" + started.BlockName, false));
+                    "Fungus Flowchart 无法启动 Block：" + started.BlockName, false,
+                    started.SessionId, DialogueResult.Failed));
+            }
+        }
+
+        private void OnDialogueFinished(DialogueFinishedEvent finished)
+        {
+            if (finished.Result != DialogueResult.Cancelled)
+            {
+                return;
+            }
+
+            Flowchart.StopAllBlocks();
+            var say = Fungus.SayDialog.ActiveSayDialog;
+            if (say != null)
+            {
+                // Writer 要继续运行一帧，才能清除等待输入与打字状态。
+                say.Stop();
             }
         }
 

@@ -41,6 +41,9 @@ namespace Holygrail
         private int mAnimIdMotionSpeed;
 
         private float TerminalVelocity => -53f;
+        [EntityInfo("速度")]
+        private float DebugSpeed => Controller == null ? 0f :
+            new Vector2(Controller.velocity.x, Controller.velocity.z).magnitude;
 
         private void Start()
         {

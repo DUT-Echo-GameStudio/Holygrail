@@ -4,6 +4,7 @@ namespace Holygrail
 {
     public class StoryModel : AbstractModel, IStoryModel
     {
+        public long ActiveDirectorDialogueId { get; set; }
         public BindableProperty<bool> IsDialogueActive { get; } = new BindableProperty<bool>(false);
         public BindableProperty<string> ActiveNpcId { get; } = new BindableProperty<string>("");
         public BindableProperty<string> ActiveNpcName { get; } = new BindableProperty<string>("");

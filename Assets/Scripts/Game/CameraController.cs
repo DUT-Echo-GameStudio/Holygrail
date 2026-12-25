@@ -12,13 +12,29 @@ namespace Holygrail
         public float MaxPitch = 60f;
         public float FollowSharpness = 14f;
         public LayerMask CollisionMask = 1;
+        public bool UnlockCursorOnStart;
 
         private IStoryModel mStory;
         private float mYaw;
         private float mPitch = 16f;
         private bool mDialogueWasActive;
+        private bool mCursorWasLocked;
         private Vector3 mCurrentPivot;
         private int mIgnoreLookFrames;
+        private bool mDebugFocused;
+
+        public void SetDebugFocus(bool focused)
+        {
+            mDebugFocused = focused;
+            if (focused || (mStory != null && mStory.IsDialogueActive.Value))
+            {
+                UnlockCursor();
+            }
+            else
+            {
+                LockCursor();
+            }
+        }
 
         private void Start()
         {
@@ -33,7 +49,14 @@ namespace Holygrail
             mYaw = Player.transform.eulerAngles.y;
             mCurrentPivot = Player.transform.position + Vector3.up * PivotHeight;
 
-            LockCursor();
+            if (UnlockCursorOnStart || mDebugFocused)
+            {
+                UnlockCursor();
+            }
+            else
+            {
+                LockCursor();
+            }
             SnapToTarget();
         }
 
@@ -50,15 +73,16 @@ namespace Holygrail
                 mDialogueWasActive = dialogueActive;
                 if (dialogueActive)
                 {
+                    mCursorWasLocked = Cursor.lockState == CursorLockMode.Locked;
                     UnlockCursor();
                 }
-                else
+                else if (mCursorWasLocked && !mDebugFocused)
                 {
                     LockCursor();
                 }
             }
 
-            if (!dialogueActive)
+            if (!dialogueActive && !mDebugFocused)
             {
                 if (Input.GetKeyDown(KeyCode.Escape))
                 {

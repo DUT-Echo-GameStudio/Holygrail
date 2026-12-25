@@ -7,6 +7,12 @@ namespace Holygrail
         protected override void OnExecute()
         {
             var story = this.GetModel<IStoryModel>();
+            if (story.ActiveDirectorDialogueId != 0)
+            {
+                this.SendCommand(new EndDialogueCommand("", "", "", false,
+                    story.ActiveDirectorDialogueId, DialogueResult.Cancelled));
+            }
+            this.GetSystem<DirectorSystem>().Reset();
 
             story.IsDialogueActive.Value = false;
             story.ActiveNpcId.Value = "";
@@ -25,6 +31,7 @@ namespace Holygrail
             story.LastEndingSummary.Value = "";
             story.EndingCount.Value = 0;
             story.ConversationCount.Value = 0;
+            this.SendEvent(new StoryResetEvent());
         }
     }
 }
