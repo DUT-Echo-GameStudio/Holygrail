@@ -51,16 +51,17 @@ namespace Holygrail
                 case "interaction":
                     yield return RunInteractionProbe();
                     break;
-                case "director_accept":
-                case "director_decline":
-                case "director_interrupt":
-                    yield return RunDirectorScenario();
+                case "director_rules":
+                    yield return RunDirectorRules();
                     break;
                 case "director_combat":
                     yield return RunDirectorCombatScenario();
                     break;
                 case "pirate_combat":
                     yield return RunPirateCombat();
+                    break;
+                case "pirate_pressure":
+                    yield return RunPiratePressure();
                     break;
                 case "pirate_stairs":
                     yield return RunPirateStairs();
@@ -161,18 +162,24 @@ namespace Holygrail
 
             Vector3 basePosition = orange.transform.position;
 
-            player.transform.position = new Vector3(basePosition.x, 0.05f, basePosition.z - 2f);
+            player.transform.position = new Vector3(basePosition.x, 0.05f, basePosition.z - 1.1f);
             Physics.SyncTransforms();
             yield return null;
             yield return null;
             Check(Story.NearbyNpcId.Value == "orange", "平地靠近阿橙应显示交互提示");
             Check(Story.NearbyPrompt.Value.Contains("阿橙"), "交互提示应指向阿橙");
 
-            player.transform.position = new Vector3(basePosition.x, 1.6f, basePosition.z - 1f);
+            player.transform.position += Vector3.up * 1.55f;
             Physics.SyncTransforms();
             yield return null;
             yield return null;
             Check(Story.NearbyNpcId.Value == "", "站在阿橙上方的楼梯上不应触发交互");
+
+            player.transform.position = new Vector3(4.27f, 0.05f, 10.8f);
+            Physics.SyncTransforms();
+            yield return null;
+            yield return null;
+            Check(Story.NearbyNpcId.Value == "beacon", "用玩家胶囊中心检测回响的交互范围");
         }
 
         private IEnumerator RunEntityInfoScenario()
@@ -201,18 +208,51 @@ namespace Holygrail
 
             Check(playerLabel != null && enemyLabel != null, "调试构建创建头顶 TMP 标签");
             if (mFailed) yield break;
-            Check(!playerLabel.gameObject.activeSelf && !enemyLabel.gameObject.activeSelf, "调试标签默认隐藏");
+            Check(playerLabel.gameObject.activeSelf && enemyLabel.gameObject.activeSelf, "调试标签默认显示");
             playerDisplay.ToggleDisplay();
             enemyDisplay.ToggleDisplay();
-            Check(playerLabel.gameObject.activeSelf && enemyLabel.gameObject.activeSelf, "显示开关打开标签");
+            Check(!playerLabel.gameObject.activeSelf && !enemyLabel.gameObject.activeSelf, "显示开关关闭标签");
+            playerDisplay.ToggleDisplay();
+            enemyDisplay.ToggleDisplay();
             Check(playerLabel.text.Contains("攻击力") && playerLabel.text.Contains(player.Atk.ToString("0.##")) &&
                 playerLabel.text.Contains("速度") && playerLabel.text.Contains("血量"), "玩家默认显示全部属性");
             Check(enemyLabel.text.Contains("100/100") && enemyLabel.text.Contains("行为") &&
                 enemyLabel.text.Contains("追击"), "敌人默认显示血量和正在执行的行为");
             Check(playerLabel.font.HasCharacter('血') && enemyLabel.font.HasCharacter('追'), "TMP 字体支持中文调试字段");
             Check(playerLabel.fontSize < 4f && enemyLabel.fontSize < 4f, "头顶标签使用世界空间字号");
-            Check(playerLabel.transform.position.y > player.transform.position.y + 1.7f &&
-                enemyLabel.transform.position.y > enemy.transform.position.y + 1f, "TMP 位于实体上方");
+            var playerCollider = player.GetComponent<CharacterController>();
+            var enemyCollider = enemy.GetComponent<CapsuleCollider>();
+            Check(Mathf.Abs(playerLabel.transform.position.y - playerCollider.bounds.max.y) < 0.01f &&
+                Mathf.Abs(enemyLabel.transform.position.y - enemyCollider.bounds.max.y) < 0.01f,
+                "标签位于角色控制器和胶囊的世界顶部");
+            Check(HasBlackOutline(playerLabel.fontSharedMaterial) && HasBlackOutline(enemyLabel.fontSharedMaterial) &&
+                playerLabel.fontSharedMaterial.shader.name == "TextMeshPro/Mobile/Distance Field",
+                "默认黑边材质参与深度遮挡");
+
+            var settings = new UnityEditor.SerializedObject(playerDisplay);
+            settings.FindProperty("mShowThroughWalls").boolValue = true;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            yield return new WaitForSecondsRealtime(0.2f);
+            Check(playerLabel.fontSharedMaterial.shader.name == "TextMeshPro/Mobile/Distance Field Overlay" &&
+                HasBlackOutline(playerLabel.fontSharedMaterial) &&
+                enemyLabel.fontSharedMaterial.shader.name == "TextMeshPro/Mobile/Distance Field",
+                "穿墙开关切换当前标签的材质并保留黑边");
+            settings.FindProperty("mShowThroughWalls").boolValue = false;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+
+            float previousHeight = playerCollider.height;
+            playerCollider.height += 0.4f;
+            yield return null;
+            yield return null;
+            Check(Mathf.Abs(playerLabel.transform.position.y - playerCollider.bounds.max.y) < 0.01f,
+                "角色控制器高度改变后标签随之移动");
+            playerCollider.enabled = false;
+            yield return null;
+            yield return null;
+            Check(Mathf.Abs(playerLabel.transform.position.y - player.transform.position.y) < 0.01f,
+                "没有启用的实体碰撞体时高度归零");
+            playerCollider.enabled = true;
+            playerCollider.height = previousHeight;
             player.ReceiveHit(23f);
             enemy.ReceiveHit(Vector3.zero, 5f);
             var expectedPlayerHealth = player.Health.ToString("0") + "/100";
@@ -221,6 +261,10 @@ namespace Holygrail
                 "头顶血量随真实受击更新");
             yield return Capture("02_entity_info");
         }
+
+        private static bool HasBlackOutline(Material material) =>
+            material.IsKeywordEnabled("OUTLINE_ON") && material.GetFloat("_OutlineWidth") > 0f &&
+            material.GetColor("_OutlineColor") == Color.black;
 
         private IEnumerator RunPirateCombat()
         {
@@ -472,76 +516,86 @@ namespace Holygrail
                    ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
         }
 
-        private IEnumerator RunDirectorScenario()
+        private IEnumerator RunDirectorRules()
         {
-            var director = FindObjectOfType<DirectorController>();
+            var director = Global.Interface.GetSystem<DirectorSystem>();
+            const string area = "test_upper";
+            var destination = new DirectorTarget(DirectorTargetKind.Area, area);
+            Check(director.TrySetActorArea("player", area), "玩家占用区块一个名额");
+            Check(director.TryStartBehavior("test_a", DirectorBehavior.Explore, destination, out var arrival),
+                "第一名换区角色预约剩余名额");
+            Check(director.GetTransitionWeight("test_b", DirectorBehavior.Explore, destination) == 0f &&
+                !director.TryStartBehavior("test_b", DirectorBehavior.Explore, destination, out _),
+                "已预约的满员区块禁止另一名角色换入");
+            Check(director.TryConfirmArrival("test_a", arrival.Id) &&
+                director.TryFinishBehavior("test_a", arrival.Id) &&
+                director.GetTransitionWeight("test_b", DirectorBehavior.Explore, destination) == 0f,
+                "到达后预约转为实际占用");
+            Check(director.TrySetActorArea("test_a", null) &&
+                director.GetTransitionWeight("test_b", DirectorBehavior.Explore, destination) > 0f,
+                "换出后恢复入区权重");
+
+            var target = new DirectorTarget(DirectorTargetKind.Actor, "player");
+            director.SetUtilityModifier(DirectorBehavior.Attack, 0f);
+            Check(!director.TryStartBehavior("test_b", DirectorBehavior.Attack, target, out _),
+                "零权重拒绝启动行为");
+            director.SetUtilityModifier(DirectorBehavior.Attack, 1f);
+            Check(director.TryStartBehavior("test_a", DirectorBehavior.Attack, target, out _) &&
+                director.TryStartBehavior("test_b", DirectorBehavior.Attack, target, out _),
+                "区块限制不阻止多个海盗就地攻击");
+            Global.Interface.SendCommand(new ResetStoryCommand());
+
+            Story.HasMetOrange.Value = true;
+            Story.HasMetTeal.Value = true;
+            int conversationCount = Story.ConversationCount.Value;
             var player = FindObjectOfType<Player>();
-            if (director == null || player == null)
-            {
-                Fail("场景缺少导演或玩家");
-                yield break;
-            }
-
-            yield return RunConversation("orange", "阿橙", new[] { 0 }, null, -1, null);
-            yield return RunConversation("teal", "阿青", new[] { 1 }, null, -1, null);
-            if (mFailed)
-            {
-                yield break;
-            }
-
-            var architecture = Global.Interface;
-            var model = architecture.GetModel<DirectorModel>();
-            var originalPosition = player.transform.position;
+            var controller = FindObjectOfType<DirectorController>();
             player.enabled = false;
             player.GetComponent<CharacterController>().enabled = false;
-            player.transform.position = director.transform.position;
-            yield return null;
-            yield return null;
-            Check(director.InvitingActorId == "orange" && model.TryGetActiveRun("orange", out _) &&
-                  !model.TryGetActiveRun("teal", out _), "阿橙先预约，阿青未获得最后一个空位");
+            player.transform.position = controller.transform.position;
+            yield return new WaitForSeconds(1f);
+            Check(!Story.IsDialogueActive.Value && Story.ConversationCount.Value == conversationCount,
+                "经过原信标区域不自动发起结盟对话");
+        }
 
-            if (mScenario == "director_interrupt")
+        private IEnumerator RunPiratePressure()
+        {
+            var ui = FindObjectOfType<DebugHUD>();
+            var player = FindObjectOfType<PlayerCombat>();
+            Check(ui != null && player != null && ClickDebugButton(ui.PirateButton), "生成海盗");
+            var pirate = FindObjectOfType<PirateEnemy>();
+            if (mFailed || pirate == null) yield break;
+
+            var tree = pirate.GetComponentInChildren<NpcBehaviourTree>();
+            var agent = pirate.GetComponent<NavMeshAgent>();
+            bool retreatedWhileClose = false;
+            float deadline = Time.realtimeSinceStartup + 13f;
+            while (player.Health > PlayerCombat.MaxHealth - 52f && Time.realtimeSinceStartup < deadline)
             {
-                model.TryGetActiveRun("orange", out var moving);
-                player.transform.position = originalPosition;
-                yield return null;
-                yield return null;
-                Check(!model.TryGetActiveRun("orange", out _) &&
-                      !architecture.GetSystem<DirectorSystem>().TryConfirmArrival("orange", moving.Id),
-                    "离开区块取消移动，过期到达回调被拒绝");
-                player.transform.position = director.transform.position;
-            }
-
-            float deadline = Time.realtimeSinceStartup + 8f;
-            while (Story.ActiveDirectorDialogueId == 0 && Time.realtimeSinceStartup < deadline)
-            {
+                retreatedWhileClose |= tree.CurrentAction == DirectorBehavior.Retreat;
                 yield return null;
             }
+            Check(player.Health <= PlayerCombat.MaxHealth - 52f && !retreatedWhileClose && tree.Stamina < 30f,
+                "玩家留在近身范围时海盗连续攻击，低体力仍能命中");
+            if (mFailed) yield break;
 
-            Check(Story.ActiveDirectorDialogueId != 0 && Story.ActiveNpcId.Value == "orange", "胜者抵达后发起结盟对话");
-            if (mFailed)
-            {
-                yield break;
-            }
-
-            if (mScenario == "director_interrupt")
-            {
-                architecture.SendCommand(new ResetStoryCommand());
+            var far = player.transform.position + player.transform.forward * 2.4f;
+            Check(NavMesh.SamplePosition(far, out var farPoint, 0.5f, NavMesh.AllAreas) &&
+                agent.Warp(farPoint.position), "设置撤退距离");
+            deadline = Time.realtimeSinceStartup + 3f;
+            while (tree.CurrentAction != DirectorBehavior.Retreat && Time.realtimeSinceStartup < deadline)
                 yield return null;
-                Check(!Story.IsDialogueActive.Value && Story.ActiveDirectorDialogueId == 0 &&
-                      !model.TryGetActiveRun("orange", out _) && !model.IsPlayerAlly("orange"),
-                    "对话中重置关闭会话并清理导演状态");
-                yield return RunConversation("orange", "阿橙", new[] { 0 }, null, -1, null);
-                yield break;
-            }
+            Check(tree.CurrentAction == DirectorBehavior.Retreat, "低体力且拉开距离后开始撤退");
+            if (mFailed) yield break;
 
-            bool accept = mScenario == "director_accept";
-            yield return DriveConversation(Story.ActiveBlockName.Value, new[] { accept ? 0 : 1 }, null, 0, "02_invitation");
-            yield return null;
-            Check(!Story.IsDialogueActive.Value && !model.TryGetActiveRun("orange", out _), "对话和行为已结束");
-            Check(model.LastInvitationChoice == (accept ? "accept" : "decline") &&
-                  model.IsPlayerAlly("orange") == accept, "结盟按玩家选择结算");
-            Check(!Story.StoryCompleted.Value && Story.OrangeTrust.Value == 1, "邀请不改变主线进度和信任度");
+            var close = player.transform.position + player.transform.forward * 1.5f;
+            Check(NavMesh.SamplePosition(close, out var closePoint, 0.5f, NavMesh.AllAreas) &&
+                agent.Warp(closePoint.position), "将海盗放回玩家近身范围");
+            float health = player.Health;
+            deadline = Time.realtimeSinceStartup + 4f;
+            while (player.Health == health && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Check(player.Health < health, "撤退时被追到攻击范围会反击");
         }
 
         private IEnumerator RunConversation(string npcId, string displayName, int[] choiceIndexes,

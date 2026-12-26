@@ -16,8 +16,8 @@ namespace Holygrail.EditorTools
         private static readonly string[] Scenarios =
         {
             "best", "broadcast", "silence", "interaction",
-            "director_accept", "director_decline", "director_interrupt", "director_combat",
-            "pirate_combat", "pirate_stairs", "pirate_group", "entity_info"
+            "director_rules", "director_combat",
+            "pirate_combat", "pirate_pressure", "pirate_stairs", "pirate_group", "entity_info"
         };
 
         [SerializeField] private int mScenarioIndex;

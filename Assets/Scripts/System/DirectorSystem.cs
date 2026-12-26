@@ -3,11 +3,21 @@ using QFramework;
 
 namespace Holygrail
 {
+    internal enum CombatDrillResult
+    {
+        Running,
+        FirstWins,
+        SecondWins,
+        TimedOut
+    }
+
     public class DirectorSystem : AbstractSystem
     {
         private const int AreaCapacity = 2;
         private DirectorModel Model => this.GetModel<DirectorModel>();
         private long mLastRunId;
+        private bool mCombatDrillActive;
+        private float mCombatDrillElapsed;
 
         protected override void OnInit()
         {
@@ -53,6 +63,11 @@ namespace Holygrail
             return Model.UtilityModifiers.TryGetValue(behavior, out var modifier) ? modifier : 1f;
         }
 
+        public float GetTransitionWeight(string actorId, DirectorBehavior behavior, DirectorTarget target)
+        {
+            return IsAllowed(actorId, behavior, target) ? GetUtilityModifier(actorId, behavior, target) : 0f;
+        }
+
         public void SetUtilityModifier(DirectorBehavior behavior, float modifier)
         {
             if (float.IsNaN(modifier) || float.IsInfinity(modifier) || modifier < 0f)
@@ -66,7 +81,7 @@ namespace Holygrail
         public bool TryStartBehavior(string actorId, DirectorBehavior behavior, DirectorTarget target, out DirectorRun run)
         {
             run = default;
-            if (!IsAllowed(actorId, behavior, target) || Model.ActiveRuns.ContainsKey(actorId))
+            if (GetTransitionWeight(actorId, behavior, target) <= 0f || Model.ActiveRuns.ContainsKey(actorId))
             {
                 return false;
             }
@@ -83,6 +98,33 @@ namespace Holygrail
             OnBehaviorChanged(actorId, run);
             return true;
         }
+
+        internal bool TryStartCombatDrill()
+        {
+            if (mCombatDrillActive)
+            {
+                return false;
+            }
+
+            mCombatDrillActive = true;
+            mCombatDrillElapsed = 0f;
+            return true;
+        }
+
+        internal CombatDrillResult TickCombatDrill(float deltaTime, float firstHealth, float secondHealth)
+        {
+            if (!mCombatDrillActive)
+            {
+                return CombatDrillResult.Running;
+            }
+
+            mCombatDrillElapsed += deltaTime;
+            if (firstHealth <= 0f) return CombatDrillResult.SecondWins;
+            if (secondHealth <= 0f) return CombatDrillResult.FirstWins;
+            return mCombatDrillElapsed >= 22f ? CombatDrillResult.TimedOut : CombatDrillResult.Running;
+        }
+
+        internal void StopCombatDrill() => mCombatDrillActive = false;
 
         public bool TryConfirmArrival(string actorId, long runId)
         {
@@ -175,6 +217,7 @@ namespace Holygrail
 
         internal void Reset()
         {
+            StopCombatDrill();
             Model.ActiveRuns.Clear();
             Model.PendingArrivals.Clear();
             Model.ActorAreas.Clear();

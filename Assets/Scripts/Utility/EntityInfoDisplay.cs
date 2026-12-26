@@ -53,7 +53,9 @@ namespace Holygrail
 
         [SerializeField] private Transform mEntityRoot;
         [SerializeField] private TMP_FontAsset mFont;
-        [SerializeField] private float mHeight = 2.25f;
+        [SerializeField] private Material mOutlineMaterial;
+        [SerializeField] private Material mThroughWallsMaterial;
+        [SerializeField, InspectorName("穿墙显示")] private bool mShowThroughWalls;
         [SerializeField, Min(0.1f)] private float mTextSize = 1.3f;
         [SerializeField] private List<DisplayItem> mDisplayItems = new List<DisplayItem>();
         [SerializeField, HideInInspector] private bool mHasFieldList;
@@ -62,20 +64,18 @@ namespace Holygrail
         private TextMeshPro mText;
         private Camera mCamera;
         private float mNextRefresh;
+        private Collider[] mParentColliders;
+        private float mHeight;
 
-        public void Configure(Transform entityRoot, TMP_FontAsset font, float height)
-        {
-            mEntityRoot = entityRoot;
-            mFont = font;
-            mHeight = height;
-            ResetDisplayItems();
-        }
+        private Transform EntityRoot => mEntityRoot != null ? mEntityRoot :
+            transform.parent != null ? transform.parent : transform;
 
         private void Reset()
         {
-            mEntityRoot = transform.parent != null ? transform.parent : transform;
 #if UNITY_EDITOR
             mFont = UnityEditor.AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Fonts/EntityInfo SDF.asset");
+            mOutlineMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Fonts/EntityInfo Outline.mat");
+            mThroughWallsMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Fonts/EntityInfo Overlay.mat");
 #endif
             ResetDisplayItems();
         }
@@ -83,8 +83,7 @@ namespace Holygrail
         public void ResetDisplayItems()
         {
             mDisplayItems.Clear();
-            var root = mEntityRoot != null ? mEntityRoot : transform;
-            foreach (var source in root.GetComponentsInChildren<MonoBehaviour>(true))
+            foreach (var source in EntityRoot.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (source == null) continue;
                 foreach (var member in source.GetType().GetMembers(Members))
@@ -120,6 +119,7 @@ namespace Holygrail
         private void OnEnable()
         {
             if (!Application.isEditor && !Debug.isDebugBuild) return;
+            CacheParentColliders();
             if (mText == null)
             {
                 var label = new GameObject("Entity Info TMP");
@@ -133,9 +133,29 @@ namespace Holygrail
                 mText.rectTransform.sizeDelta = new Vector2(3f, 1f);
                 mText.enableWordWrapping = false;
                 mText.richText = false;
-                // label.SetActive(false);
             }
+            ApplyMaterial();
             mNextRefresh = 0f;
+        }
+
+        private void OnTransformParentChanged()
+        {
+            if (mText != null) CacheParentColliders();
+        }
+
+        private void CacheParentColliders()
+        {
+            mParentColliders = EntityRoot.GetComponents<Collider>();
+        }
+
+        private void ApplyMaterial()
+        {
+            var material = mShowThroughWalls ? mThroughWallsMaterial : mOutlineMaterial;
+            if (material != null && mText.fontSharedMaterial != material)
+            {
+                mText.fontSharedMaterial = material;
+                mText.UpdateMeshPadding();
+            }
         }
 
         private void Update()
@@ -153,7 +173,20 @@ namespace Holygrail
 
         private void LateUpdate()
         {
-            mText.transform.position = transform.position + Vector3.up * mHeight;
+            float baseHeight = EntityRoot.position.y;
+            float top = float.NegativeInfinity;
+            foreach (var collider in mParentColliders)
+            {
+                if (collider != null && collider.enabled && !collider.isTrigger &&
+                    collider.gameObject.activeInHierarchy)
+                {
+                    top = Mathf.Max(top, collider.bounds.max.y);
+                }
+            }
+            mHeight = float.IsNegativeInfinity(top) ? 0f : top - baseHeight;
+            var position = transform.position;
+            position.y = baseHeight + mHeight;
+            mText.transform.position = position;
             if (mCamera == null || !mCamera.isActiveAndEnabled) mCamera = Camera.main;
             if (mCamera != null)
             {
@@ -162,6 +195,7 @@ namespace Holygrail
             if (Time.unscaledTime < mNextRefresh) return;
             // 节流，用不着太频繁刷新
             mNextRefresh = Time.unscaledTime + 0.1f;
+            ApplyMaterial();
             sb.Clear();
             foreach (var item in mDisplayItems) item?.AppendTo(sb);
             string content = sb.ToString();

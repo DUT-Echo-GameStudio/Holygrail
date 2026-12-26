@@ -47,7 +47,8 @@ namespace Holygrail
         [EntityInfo("血量")]
         private string DebugHealth => $"{Health:0}/{MaxHealth:0}";
         [EntityInfo("行为")]
-        private string DebugAction => CurrentAction switch
+        private string DebugAction => BehaviourName;
+        public string BehaviourName => CurrentAction switch
         {
             DirectorBehavior.Hunt => "追击",
             DirectorBehavior.Attack => IsWindingUp ? "攻击 · 前摇" : "攻击 · 收招",
@@ -166,12 +167,12 @@ namespace Holygrail
                 }
                 var action = behaviour.Action;
                 var target = TargetFor(action);
-                if (!mDirector.IsAllowed(ActorId, action, target))
+                float transitionWeight = mDirector.GetTransitionWeight(ActorId, action, target);
+                if (transitionWeight <= 0f)
                 {
                     continue;
                 }
-                float score = Score(behaviour, distance, threatened) * behaviour.Weight *
-                              mDirector.GetUtilityModifier(ActorId, action, target);
+                float score = Score(behaviour, distance, threatened) * behaviour.Weight * transitionWeight;
                 if (behaviour == mAction)
                 {
                     score *= 1.08f;
@@ -199,12 +200,22 @@ namespace Holygrail
             switch (behaviour.Action)
             {
                 case DirectorBehavior.Attack:
+                    if (mPlayerTarget != null)
+                    {
+                        return CanEngagePlayer(distance, behaviour.Range) && mCooldown <= 0f
+                            ? 30f * mAggression : 0f;
+                    }
+
                     return mVisible && !mDifferentFloor && !needsRest && mCooldown <= 0f && distance <= behaviour.Range &&
                            Mathf.Abs(TargetPosition.y - Body.position.y) < 1.25f &&
                            Stamina >= behaviour.StaminaCost ? (threatened ? 2f : 14f) * mAggression : 0f;
                 case DirectorBehavior.Guard:
                     return threatened && Stamina >= 8f ? 32f : 0f;
                 case DirectorBehavior.Retreat:
+                    if (mPlayerTarget != null && CanEngagePlayer(distance, FindAttackRange()))
+                    {
+                        return 0f;
+                    }
                     return mVisible && needsRest && distance < behaviour.Range ? 23f : 0f;
                 case DirectorBehavior.Recover:
                     return needsRest && (!mVisible || distance >= behaviour.Range) ? 20f : 0f;
@@ -213,12 +224,28 @@ namespace Holygrail
                            (mDifferentFloor || !mVisible || distance > behaviour.Range)
                         ? 12f * mAggression : 0f;
                 case DirectorBehavior.Strafe:
-                    return mVisible ? 5f : 0f;
+                    return mVisible && (mPlayerTarget == null ||
+                        mCooldown <= 0f || !CanEngagePlayer(distance, FindAttackRange())) ? 5f : 0f;
                 case DirectorBehavior.Wait:
                     return 1f;
                 default:
                     return 0f;
             }
+        }
+
+        private bool CanEngagePlayer(float distance, float range) =>
+            mVisible && !mDifferentFloor && distance <= range;
+
+        private float FindAttackRange()
+        {
+            foreach (var behaviour in mBehaviours)
+            {
+                if (behaviour != null && behaviour.Action == DirectorBehavior.Attack)
+                {
+                    return behaviour.Range;
+                }
+            }
+            return 0f;
         }
 
         private void StartBranch(Behaviour behaviour)
@@ -255,7 +282,7 @@ namespace Holygrail
                 case DirectorBehavior.Strafe:
                     Vector3 radial = Flat(Body.position - TargetPosition);
                     Vector3 side = Vector3.Cross(Vector3.up, forward) * mTurn;
-                    if (radial.magnitude < 1.75f)
+                    if (mPlayerTarget == null && radial.magnitude < 1.75f)
                     {
                         side -= forward * 0.55f;
                     }
