@@ -9,6 +9,7 @@ namespace Holygrail
         public KeyCode InteractKey = KeyCode.E;
 
         private readonly Collider[] mColliders = new Collider[16];
+        private CharacterController mController;
         private IStoryModel mStory;
         private IInteractable mTarget;
         private string mLastPrompt = "";
@@ -16,6 +17,7 @@ namespace Holygrail
 
         private void Start()
         {
+            mController = GetComponent<CharacterController>();
             mStory = this.GetModel<IStoryModel>();
         }
 
@@ -51,9 +53,11 @@ namespace Holygrail
 
         private void FindNearest()
         {
-            var feet = transform.position + Vector3.up * 0.03f;
+            var center = mController != null
+                ? mController.transform.TransformPoint(mController.center)
+                : transform.position;
             int count = Physics.OverlapSphereNonAlloc(
-                feet,
+                center,
                 0.04f,
                 mColliders,
                 InteractableLayers,
@@ -65,7 +69,7 @@ namespace Holygrail
             for (int i = 0; i < count; i++)
             {
                 var collider = mColliders[i];
-                if (!collider.TryGetComponent<InteractArea>(out var area) || !area.TryGetTarget(feet, out var interactable))
+                if (!collider.TryGetComponent<InteractArea>(out var area) || !area.TryGetTarget(center, out var interactable))
                 {
                     continue;
                 }

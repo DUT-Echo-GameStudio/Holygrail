@@ -91,7 +91,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 6705721035311111086}
-  - {fileID: 125429970221000363}
+  - {fileID: 3867945461810660952}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &4472333867129560218
@@ -220,59 +220,117 @@ NavMeshAgent:
   m_BaseOffset: 1
   m_WalkableMask: 4294967295
   m_ObstacleAvoidanceType: 4
---- !u!1 &4141136685924441035
-GameObject:
+--- !u!1001 &7918166390966724481
+PrefabInstance:
   m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 125429970221000363}
-  - component: {fileID: 5231461381298645939}
-  m_Layer: 0
-  m_Name: EntityInfoDisplay
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &125429970221000363
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4141136685924441035}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 5359573937531033158}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &5231461381298645939
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 5359573937531033158}
+    m_Modifications:
+    - target: {fileID: 5467309273608338249, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: mHasFieldList
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5467309273608338249, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: mDisplayItems.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 5467309273608338249, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: mDisplayItems.Array.data[0].mLabel
+      value: "\u8840\u91CF"
+      objectReference: {fileID: 0}
+    - target: {fileID: 5467309273608338249, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: mDisplayItems.Array.data[1].mLabel
+      value: "\u884C\u4E3A"
+      objectReference: {fileID: 0}
+    - target: {fileID: 5467309273608338249, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: mDisplayItems.Array.data[0].mMember
+      value: DebugHealth
+      objectReference: {fileID: 0}
+    - target: {fileID: 5467309273608338249, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: mDisplayItems.Array.data[0].mSource
+      value: 
+      objectReference: {fileID: 3799987312819135663}
+    - target: {fileID: 5467309273608338249, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: mDisplayItems.Array.data[1].mMember
+      value: DebugAction
+      objectReference: {fileID: 0}
+    - target: {fileID: 5467309273608338249, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: mDisplayItems.Array.data[1].mSource
+      value: 
+      objectReference: {fileID: 3799987312819135663}
+    - target: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7043954614200703800, guid: 5387699e82159764195383f2a1589127,
+        type: 3}
+      propertyPath: m_Name
+      value: EntityInfoDisplay
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 5387699e82159764195383f2a1589127, type: 3}
+--- !u!4 &3867945461810660952 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6363385638972891609, guid: 5387699e82159764195383f2a1589127,
+    type: 3}
+  m_PrefabInstance: {fileID: 7918166390966724481}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4141136685924441035}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 79e5a330dbe1c56419c1dcc64cfef7b4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  mEntityRoot: {fileID: 5359573937531033158}
-  mFont: {fileID: 11400000, guid: 7bf8877f2e553c741b6479a97f5abae6, type: 2}
-  mHeight: 1.3
-  mTextSize: 1.3
-  mDisplayItems:
-  - mSource: {fileID: 3799987312819135663}
-    mMember: DebugHealth
-    mLabel: "\u8840\u91CF"
-  - mSource: {fileID: 3799987312819135663}
-    mMember: DebugAction
-    mLabel: "\u884C\u4E3A"
-  mHasFieldList: 1

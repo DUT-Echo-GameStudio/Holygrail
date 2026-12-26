@@ -161,18 +161,24 @@ namespace Holygrail
 
             Vector3 basePosition = orange.transform.position;
 
-            player.transform.position = new Vector3(basePosition.x, 0.05f, basePosition.z - 2f);
+            player.transform.position = new Vector3(basePosition.x, 0.05f, basePosition.z - 1.1f);
             Physics.SyncTransforms();
             yield return null;
             yield return null;
             Check(Story.NearbyNpcId.Value == "orange", "平地靠近阿橙应显示交互提示");
             Check(Story.NearbyPrompt.Value.Contains("阿橙"), "交互提示应指向阿橙");
 
-            player.transform.position = new Vector3(basePosition.x, 1.6f, basePosition.z - 1f);
+            player.transform.position += Vector3.up * 1.55f;
             Physics.SyncTransforms();
             yield return null;
             yield return null;
             Check(Story.NearbyNpcId.Value == "", "站在阿橙上方的楼梯上不应触发交互");
+
+            player.transform.position = new Vector3(4.27f, 0.05f, 10.8f);
+            Physics.SyncTransforms();
+            yield return null;
+            yield return null;
+            Check(Story.NearbyNpcId.Value == "beacon", "用玩家胶囊中心检测回响的交互范围");
         }
 
         private IEnumerator RunEntityInfoScenario()
@@ -201,18 +207,51 @@ namespace Holygrail
 
             Check(playerLabel != null && enemyLabel != null, "调试构建创建头顶 TMP 标签");
             if (mFailed) yield break;
-            Check(!playerLabel.gameObject.activeSelf && !enemyLabel.gameObject.activeSelf, "调试标签默认隐藏");
+            Check(playerLabel.gameObject.activeSelf && enemyLabel.gameObject.activeSelf, "调试标签默认显示");
             playerDisplay.ToggleDisplay();
             enemyDisplay.ToggleDisplay();
-            Check(playerLabel.gameObject.activeSelf && enemyLabel.gameObject.activeSelf, "显示开关打开标签");
+            Check(!playerLabel.gameObject.activeSelf && !enemyLabel.gameObject.activeSelf, "显示开关关闭标签");
+            playerDisplay.ToggleDisplay();
+            enemyDisplay.ToggleDisplay();
             Check(playerLabel.text.Contains("攻击力") && playerLabel.text.Contains(player.Atk.ToString("0.##")) &&
                 playerLabel.text.Contains("速度") && playerLabel.text.Contains("血量"), "玩家默认显示全部属性");
             Check(enemyLabel.text.Contains("100/100") && enemyLabel.text.Contains("行为") &&
                 enemyLabel.text.Contains("追击"), "敌人默认显示血量和正在执行的行为");
             Check(playerLabel.font.HasCharacter('血') && enemyLabel.font.HasCharacter('追'), "TMP 字体支持中文调试字段");
             Check(playerLabel.fontSize < 4f && enemyLabel.fontSize < 4f, "头顶标签使用世界空间字号");
-            Check(playerLabel.transform.position.y > player.transform.position.y + 1.7f &&
-                enemyLabel.transform.position.y > enemy.transform.position.y + 1f, "TMP 位于实体上方");
+            var playerCollider = player.GetComponent<CharacterController>();
+            var enemyCollider = enemy.GetComponent<CapsuleCollider>();
+            Check(Mathf.Abs(playerLabel.transform.position.y - playerCollider.bounds.max.y) < 0.01f &&
+                Mathf.Abs(enemyLabel.transform.position.y - enemyCollider.bounds.max.y) < 0.01f,
+                "标签位于角色控制器和胶囊的世界顶部");
+            Check(HasBlackOutline(playerLabel.fontSharedMaterial) && HasBlackOutline(enemyLabel.fontSharedMaterial) &&
+                playerLabel.fontSharedMaterial.shader.name == "TextMeshPro/Mobile/Distance Field",
+                "默认黑边材质参与深度遮挡");
+
+            var settings = new UnityEditor.SerializedObject(playerDisplay);
+            settings.FindProperty("mShowThroughWalls").boolValue = true;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            yield return new WaitForSecondsRealtime(0.2f);
+            Check(playerLabel.fontSharedMaterial.shader.name == "TextMeshPro/Mobile/Distance Field Overlay" &&
+                HasBlackOutline(playerLabel.fontSharedMaterial) &&
+                enemyLabel.fontSharedMaterial.shader.name == "TextMeshPro/Mobile/Distance Field",
+                "穿墙开关切换当前标签的材质并保留黑边");
+            settings.FindProperty("mShowThroughWalls").boolValue = false;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+
+            float previousHeight = playerCollider.height;
+            playerCollider.height += 0.4f;
+            yield return null;
+            yield return null;
+            Check(Mathf.Abs(playerLabel.transform.position.y - playerCollider.bounds.max.y) < 0.01f,
+                "角色控制器高度改变后标签随之移动");
+            playerCollider.enabled = false;
+            yield return null;
+            yield return null;
+            Check(Mathf.Abs(playerLabel.transform.position.y - player.transform.position.y) < 0.01f,
+                "没有启用的实体碰撞体时高度归零");
+            playerCollider.enabled = true;
+            playerCollider.height = previousHeight;
             player.ReceiveHit(23f);
             enemy.ReceiveHit(Vector3.zero, 5f);
             var expectedPlayerHealth = player.Health.ToString("0") + "/100";
@@ -221,6 +260,10 @@ namespace Holygrail
                 "头顶血量随真实受击更新");
             yield return Capture("02_entity_info");
         }
+
+        private static bool HasBlackOutline(Material material) =>
+            material.IsKeywordEnabled("OUTLINE_ON") && material.GetFloat("_OutlineWidth") > 0f &&
+            material.GetColor("_OutlineColor") == Color.black;
 
         private IEnumerator RunPirateCombat()
         {
