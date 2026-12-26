@@ -138,5 +138,6 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]ceneDependencyCache*
 
 AGENT.md
-/[Dd]ocs/
+/Docs/TODO.md
+/Docs/圣杯战争TDD.md
 /Assets/QFramework/Framework/Examples/
