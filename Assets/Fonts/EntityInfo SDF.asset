@@ -723,6 +723,36 @@ MonoBehaviour:
     m_Scale: 1
     m_AtlasIndex: 0
     m_ClassDefinitionType: 0
+  - m_Index: 479
+    m_Metrics:
+      m_Width: 36.78125
+      m_Height: 4.796875
+      m_HorizontalBearingX: 5.609375
+      m_HorizontalBearingY: 20.640625
+      m_HorizontalAdvance: 48
+    m_GlyphRect:
+      m_X: 153
+      m_Y: 228
+      m_Width: 38
+      m_Height: 6
+    m_Scale: 1
+    m_AtlasIndex: 0
+    m_ClassDefinitionType: 0
+  - m_Index: 64
+    m_Metrics:
+      m_Width: 25.15625
+      m_Height: 1.734375
+      m_HorizontalBearingX: 0.625
+      m_HorizontalBearingY: -4.3125
+      m_HorizontalAdvance: 26.40625
+    m_GlyphRect:
+      m_X: 468
+      m_Y: 29
+      m_Width: 26
+      m_Height: 3
+    m_Scale: 1
+    m_AtlasIndex: 0
+    m_ClassDefinitionType: 0
   m_CharacterTable:
   - m_ElementType: 1
     m_Unicode: 34880
@@ -887,6 +917,14 @@ MonoBehaviour:
   - m_ElementType: 1
     m_Unicode: 63
     m_GlyphIndex: 32
+    m_Scale: 1
+  - m_ElementType: 1
+    m_Unicode: 8230
+    m_GlyphIndex: 479
+    m_Scale: 1
+  - m_ElementType: 1
+    m_Unicode: 95
+    m_GlyphIndex: 64
     m_Scale: 1
   m_AtlasTextures:
   - {fileID: 6693080613704557117}
@@ -1054,6 +1092,14 @@ MonoBehaviour:
     m_Y: 172
     m_Width: 31
     m_Height: 51
+  - m_X: 146
+    m_Y: 221
+    m_Width: 51
+    m_Height: 19
+  - m_X: 461
+    m_Y: 22
+    m_Width: 39
+    m_Height: 16
   m_FreeGlyphRects:
   - m_X: 55
     m_Y: 54
@@ -1091,14 +1137,6 @@ MonoBehaviour:
     m_Y: 224
     m_Width: 1
     m_Height: 287
-  - m_X: 461
-    m_Y: 22
-    m_Width: 50
-    m_Height: 35
-  - m_X: 484
-    m_Y: 0
-    m_Width: 27
-    m_Height: 57
   - m_X: 487
     m_Y: 164
     m_Width: 24
@@ -1139,10 +1177,6 @@ MonoBehaviour:
     m_Y: 273
     m_Width: 454
     m_Height: 238
-  - m_X: 57
-    m_Y: 225
-    m_Width: 149
-    m_Height: 286
   - m_X: 206
     m_Y: 171
     m_Width: 23
@@ -1163,18 +1197,38 @@ MonoBehaviour:
     m_Y: 214
     m_Width: 248
     m_Height: 297
+  - m_X: 57
+    m_Y: 240
+    m_Width: 149
+    m_Height: 271
+  - m_X: 57
+    m_Y: 225
+    m_Width: 89
+    m_Height: 286
   - m_X: 146
     m_Y: 172
     m_Width: 26
-    m_Height: 339
+    m_Height: 49
   - m_X: 115
     m_Y: 223
-    m_Width: 91
+    m_Width: 31
     m_Height: 288
-  - m_X: 146
+  - m_X: 197
     m_Y: 221
-    m_Width: 60
+    m_Width: 9
     m_Height: 290
+  - m_X: 461
+    m_Y: 38
+    m_Width: 50
+    m_Height: 19
+  - m_X: 484
+    m_Y: 0
+    m_Width: 27
+    m_Height: 22
+  - m_X: 500
+    m_Y: 0
+    m_Width: 11
+    m_Height: 57
   m_fontInfo:
     Name: 
     PointSize: 0

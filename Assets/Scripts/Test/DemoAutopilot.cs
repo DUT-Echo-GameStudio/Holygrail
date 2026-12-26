@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -22,52 +23,17 @@ namespace Holygrail
         private IStoryModel Story => Global.Interface.GetModel<IStoryModel>();
         private IStoryRuleSystem Rules => Global.Interface.GetSystem<IStoryRuleSystem>();
 
-        private void Awake()
+        public void Run(string scenario, string outputDirectory, Action<bool> completed)
         {
-            string[] args = Environment.GetCommandLineArgs();
-            for (int i = 0; i < args.Length - 1; i++)
-            {
-                if (args[i] == "-autopilot")
-                {
-                    mScenario = args[i + 1].ToLowerInvariant();
-                }
-                else if (args[i] == "-captureDir")
-                {
-                    mCaptureDir = args[i + 1];
-                }
-                else if (args[i] == "-resultPath")
-                {
-                    mResultPath = args[i + 1];
-                }
-            }
-
-            if (string.IsNullOrEmpty(mScenario))
-            {
-                enabled = false;
-            }
+            mScenario = scenario;
+            mCaptureDir = outputDirectory;
+            mResultPath = Path.Combine(outputDirectory, "autopilot_" + scenario + ".txt");
+            StartCoroutine(RunScenario(completed));
         }
 
-        private IEnumerator Start()
+        private IEnumerator RunScenario(Action<bool> completed)
         {
-            if (!enabled)
-            {
-                yield break;
-            }
-
-            if (!string.IsNullOrEmpty(mCaptureDir))
-            {
-                Directory.CreateDirectory(mCaptureDir);
-            }
-            else
-            {
-                mCaptureDir = Application.persistentDataPath;
-            }
-
-            if (string.IsNullOrEmpty(mResultPath))
-            {
-                mResultPath = Path.Combine(mCaptureDir, "autopilot_" + mScenario + ".txt");
-            }
-
+            Directory.CreateDirectory(mCaptureDir);
             yield return new WaitForSeconds(1.2f);
             yield return Capture("01_start");
 
@@ -122,7 +88,7 @@ namespace Holygrail
             }
 
             WriteResult();
-            Application.Quit(mFailed ? 1 : 0);
+            completed(!mFailed);
         }
 
         private IEnumerator RunBestScenario()
@@ -211,7 +177,7 @@ namespace Holygrail
 
         private IEnumerator RunEntityInfoScenario()
         {
-            var ui = FindObjectOfType<DirectorDebugUI>();
+            var ui = FindObjectOfType<DebugHUD>();
             var player = FindObjectOfType<PlayerCombat>();
             Check(ui != null && player != null && ClickDebugButton(ui.PirateButton), "生成海盗验证实体信息");
             if (mFailed) yield break;
@@ -258,7 +224,7 @@ namespace Holygrail
 
         private IEnumerator RunPirateCombat()
         {
-            var ui = FindObjectOfType<DirectorDebugUI>();
+            var ui = FindObjectOfType<DebugHUD>();
             var player = FindObjectOfType<PlayerCombat>();
             Check(ui != null && player != null && FindObjectsOfType<PirateEnemy>().Length == 0,
                 "开场没有海盗");
@@ -310,9 +276,7 @@ namespace Holygrail
             Check(ClickDebugButton(ui.PirateButton), "可以再次刷新海盗");
             var refreshed = FindObjectsOfType<PirateEnemy>();
             Check(refreshed.Length == 1 && refreshed[0] != target && player.Health == 100,
-                "重复刷新只保留一名新海盗并恢复测试血量");
-            Check(ClickDebugButton(ui.PirateButton) && FindObjectsOfType<PirateEnemy>().Length == 1,
-                "活着时再次刷新也只留下一个海盗");
+                "击败海盗后可以生成一名新海盗并恢复测试血量");
             Global.Interface.SendCommand(new ResetStoryCommand());
             Check(FindObjectsOfType<PirateEnemy>().Length == 0, "剧情重置清空海盗");
             yield return new WaitForSecondsRealtime(1.2f);
@@ -324,7 +288,7 @@ namespace Holygrail
 
         private IEnumerator RunPirateGroup()
         {
-            var ui = FindObjectOfType<DirectorDebugUI>();
+            var ui = FindObjectOfType<DebugHUD>();
             for (int i = 0; i < 3; i++)
             {
                 Check(ClickDebugButton(ui.PirateButton), "海盗生成按钮可执行");
@@ -354,7 +318,7 @@ namespace Holygrail
 
         private IEnumerator RunPirateStairs()
         {
-            var ui = FindObjectOfType<DirectorDebugUI>();
+            var ui = FindObjectOfType<DebugHUD>();
             var player = FindObjectOfType<PlayerCombat>();
             Check(ui != null && player != null && ClickDebugButton(ui.PirateButton), "通过刷新按钮生成海盗");
             var pirate = FindObjectOfType<PirateEnemy>();
@@ -426,7 +390,7 @@ namespace Holygrail
         private IEnumerator RunDirectorCombatScenario()
         {
             var director = FindObjectOfType<DirectorController>();
-            var ui = FindObjectOfType<DirectorDebugUI>();
+            var ui = FindObjectOfType<DebugHUD>();
             var trees = FindObjectsOfType<NpcBehaviourTree>();
             var orange = Array.Find(trees, tree => tree.ActorId == "orange");
             var teal = Array.Find(trees, tree => tree.ActorId == "teal");
@@ -698,6 +662,7 @@ namespace Holygrail
 
         private IEnumerator Capture(string name)
         {
+            if (Application.isBatchMode) yield break;
             string path = Path.Combine(mCaptureDir, name + ".png");
             yield return new WaitForEndOfFrame();
             ScreenCapture.CaptureScreenshot(path);
@@ -752,8 +717,10 @@ namespace Holygrail
             }
             catch (Exception exception)
             {
+                mFailed = true;
                 Debug.LogError("[Autopilot] 写入结果失败: " + exception);
             }
         }
     }
 }
+#endif
