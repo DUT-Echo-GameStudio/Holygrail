@@ -45,7 +45,7 @@ namespace Holygrail
         private float DebugSpeed => Controller == null ? 0f :
             new Vector2(Controller.velocity.x, Controller.velocity.z).magnitude;
 
-        private void Start()
+        private void OnEnable()
         {
             if (Controller == null || AnimatorComponent == null)
             {

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Holygrail
 {
-    public sealed class PirateEnemy : MonoBehaviour
+    public sealed class PirateEnemy : MonoBehaviour, IEnemyTarget
     {
         [SerializeField] private NpcBehaviourTree mTree;
         private Font mFont;
@@ -34,7 +34,7 @@ namespace Holygrail
             }
         }
 
-        internal void ReceiveHit(Vector3 direction, float damage)
+        public void ReceiveHit(Vector3 direction, float damage)
         {
             if (!IsAlive)
             {

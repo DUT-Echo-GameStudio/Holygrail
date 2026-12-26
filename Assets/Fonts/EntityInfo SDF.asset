@@ -39,7 +39,7 @@ Material:
     - _PerspectiveFilter: 0.875
     - _ScaleRatioA: 0.85714287
     - _ScaleRatioB: 1
-    - _ScaleRatioC: 0.64285713
+    - _ScaleRatioC: 0.53571427
     - _ScaleX: 1
     - _ScaleY: 1
     - _ShaderFlags: 0

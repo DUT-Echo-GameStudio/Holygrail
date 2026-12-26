@@ -26,15 +26,15 @@ prepare for CUSGA 2027!
 ```
 
 ## 三、开发指南
-![[Docs/qf渐进架构.png]]
+![qf渐进架构](Docs/qf渐进架构.png)
 为了减少不必要的轮子+便于维护，本项目基于[QFramework](https://qf.readthedocs.io/zh-cn/latest/index.html)开发，可以自己简单学一下，还挺好用。QF自带一套样例，导入`QFramework\Framework\Examples.unitypackage`后就能看到各种小游戏和工具案例。开发时遵循上图的原型/独立游戏架构即可，甚至一些功能用原生Unity也行，避免过度包装。
 
 在人工调试时，可以按F1开启Debug UI，执行一些神秘指令；可以按F2开关角色头顶上的信息（比如速度、血量、AI状态啥的）；同时还有诸如`InteractArea` `EntityInfoDisplay`之类的组件可以用，可以直接在`Prefabs`中找到，前者负责控制NPC交互范围（前提是NPC挂载了`NPCInteractable`脚本），后者负责显示角色信息（如血量、速度、AI行为）。
 
-![[Docs/Pasted image 20261226141148.png]]
+![图1](Docs/Pasted%20image%2020261226141148.png)
 
-![[Docs/Pasted image 20261226134022.png]]
+![图2](Docs/Pasted%20image%2020261226134022.png)
 
-![[Docs/Pasted image 20261226152022.png]]
+![图3](Docs/Pasted%20image%2020261226152022.png)
 
 其次，让你的Agent学一下`qframework-unity-skill`（同时QF本地也有各种Guideline可以看），防止空气的DS那样乱拉屎。

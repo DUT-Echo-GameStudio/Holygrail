@@ -1,0 +1,4 @@
+ReGoap planning core from https://github.com/luxkun/ReGoap
+Revision 69eeea4a5489506b2e0d3f2db4a02c288d8d38fa
+Apache License 2.0. See LICENSE.
+Unity compatibility patch: generated PlanDebugger diagnostics use List<string> to avoid a System.CodeDom dependency.

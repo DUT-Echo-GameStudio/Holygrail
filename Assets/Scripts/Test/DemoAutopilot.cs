@@ -60,6 +60,9 @@ namespace Holygrail
                 case "pirate_combat":
                     yield return RunPirateCombat();
                     break;
+                case "skeleton_combat":
+                    yield return RunSkeletonCombat();
+                    break;
                 case "pirate_pressure":
                     yield return RunPiratePressure();
                     break;
@@ -265,6 +268,72 @@ namespace Holygrail
         private static bool HasBlackOutline(Material material) =>
             material.IsKeywordEnabled("OUTLINE_ON") && material.GetFloat("_OutlineWidth") > 0f &&
             material.GetColor("_OutlineColor") == Color.black;
+
+        private IEnumerator RunSkeletonCombat()
+        {
+            var hud = FindObjectOfType<DebugHUD>();
+            var player = FindObjectOfType<PlayerCombat>();
+            Check(hud != null && hud.SkeletonButton != null && player != null &&
+                ClickDebugButton(hud.SkeletonButton), "从 HUD 生成骷髅兵");
+            var skeleton = FindObjectOfType<SkeletonEnemy>();
+            if (mFailed || skeleton == null)
+            {
+                Check(skeleton != null, "骷髅兵实例存在");
+                yield break;
+            }
+
+            var animator = skeleton.GetComponentInChildren<Animator>();
+            var start = skeleton.transform.position;
+            yield return new WaitForSeconds(0.15f);
+            Check(animator.GetCurrentAnimatorStateInfo(0).IsName("Spawn_Air") && !skeleton.IsAlive &&
+                Vector3.Distance(start, skeleton.transform.position) < 0.05f, "出土期间播放出生动画并暂停战斗");
+            var hitbox = skeleton.GetComponent<CapsuleCollider>();
+            var label = skeleton.GetComponentInChildren<TMPro.TextMeshPro>();
+            Check(hitbox.enabled && label != null &&
+                Mathf.Abs(label.transform.position.y - hitbox.bounds.max.y) < 0.01f,
+                "出生期间头顶标签保持在胶囊顶部");
+            bool moved = false;
+            bool attacked = false;
+            float deadline = Time.realtimeSinceStartup + 8f;
+            while (Time.realtimeSinceStartup < deadline && (!attacked || player.Health == player.MaxHealth))
+            {
+                var state = animator.GetCurrentAnimatorStateInfo(0);
+                moved |= state.IsName("Move") && Vector3.Distance(start, skeleton.transform.position) > 0.25f;
+                attacked |= state.IsName("Attack");
+                yield return null;
+            }
+            Check(moved, "追击时播放移动动画并实际移动");
+            Check(attacked && player.Health < player.MaxHealth, "攻击动画伴随实际命中");
+
+            var toEnemy = skeleton.transform.position - player.transform.position;
+            toEnemy.y = 0f;
+            if (toEnemy.sqrMagnitude > 0.01f)
+            {
+                player.transform.rotation = Quaternion.LookRotation(toEnemy);
+            }
+            Physics.SyncTransforms();
+            Check(player.TryAttack(), "玩家普通攻击可命中骷髅兵");
+            yield return new WaitForSeconds(0.13f);
+            Check(animator.GetCurrentAnimatorStateInfo(0).IsName("Hurt"), "非致命伤播放受击动画");
+            skeleton.ReceiveHit(Vector3.zero, 1000f);
+            yield return new WaitForSeconds(0.15f);
+            Check(!skeleton.IsAlive && animator.GetCurrentAnimatorStateInfo(0).IsName("Death"),
+                "致命伤进入死亡动画");
+            bool faded = false;
+            deadline = Time.realtimeSinceStartup + 4f;
+            while (skeleton != null && Time.realtimeSinceStartup < deadline)
+            {
+                foreach (var renderer in skeleton.GetComponentsInChildren<Renderer>())
+                {
+                    var material = renderer.sharedMaterial;
+                    if (material == null || !material.HasProperty("_BaseColor")) continue;
+                    float alpha = material.GetColor("_BaseColor").a;
+                    faded |= alpha > 0f && alpha < 0.95f;
+                }
+                yield return null;
+            }
+            Check(faded && skeleton == null, "倒地后材质逐渐透明并移除骷髅兵");
+        }
 
         private IEnumerator RunPirateCombat()
         {
@@ -570,12 +639,12 @@ namespace Holygrail
             var agent = pirate.GetComponent<NavMeshAgent>();
             bool retreatedWhileClose = false;
             float deadline = Time.realtimeSinceStartup + 13f;
-            while (player.Health > PlayerCombat.MaxHealth - 52f && Time.realtimeSinceStartup < deadline)
+            while (player.Health > player.MaxHealth - 52f && Time.realtimeSinceStartup < deadline)
             {
                 retreatedWhileClose |= tree.CurrentAction == DirectorBehavior.Retreat;
                 yield return null;
             }
-            Check(player.Health <= PlayerCombat.MaxHealth - 52f && !retreatedWhileClose && tree.Stamina < 30f,
+            Check(player.Health <= player.MaxHealth - 52f && !retreatedWhileClose && tree.Stamina < 30f,
                 "玩家留在近身范围时海盗连续攻击，低体力仍能命中");
             if (mFailed) yield break;
 

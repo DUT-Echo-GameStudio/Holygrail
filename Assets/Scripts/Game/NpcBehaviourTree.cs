@@ -1,3 +1,4 @@
+using System;
 using QFramework;
 using UnityEngine;
 using UnityEngine.AI;
@@ -10,6 +11,9 @@ namespace Holygrail
         [SerializeField] private NpcInteractable mNpc;
         [SerializeField] private Behaviour[] mBehaviours;
         [SerializeField, Range(0.5f, 2f)] private float mAggression = 1f;
+        [SerializeField] private bool mAnimatedBody;
+        [SerializeField, Min(1f)] private float mAnimatedTurnSpeed = 360f;
+        [SerializeField] private float mCombatHeight;
         private DirectorSystem mDirector;
         private BehaviourTreeUtility mTree;
         private NpcBehaviourTree mOpponent;
@@ -44,6 +48,8 @@ namespace Holygrail
         public bool Fighting => mOpponent != null || mPlayerTarget != null;
         public DirectorBehavior CurrentAction => mRun.Id == 0 ? DirectorBehavior.Wait : mRun.Behavior;
         public bool IsWindingUp => CurrentAction == DirectorBehavior.Attack && !mHit;
+        internal float AttackDuration => mAction != null ? Mathf.Max(0.05f, mAction.Duration) : 0.75f;
+        private Vector3 CombatPosition => Body.position + Vector3.up * mCombatHeight;
         [EntityInfo("血量")]
         private string DebugHealth => $"{Health:0}/{MaxHealth:0}";
         [EntityInfo("行为")]
@@ -100,7 +106,7 @@ namespace Holygrail
             Body.position = new Vector3(start.x, mHome.y, start.z);
         }
 
-        internal void Step(float delta)
+        internal void Step(float delta, Func<bool, bool, bool, bool, DirectorBehavior> selectAction = null)
         {
             if (!Fighting || Health <= 0)
             {
@@ -118,8 +124,8 @@ namespace Holygrail
             Vector3 target = TargetPosition;
             Vector3 direction = Flat(target - Body.position);
             float distance = direction.magnitude;
-            mDifferentFloor = mPlayerTarget != null && Mathf.Abs(target.y - Body.position.y) > 0.85f;
-            Vector3 eye = Body.position + Vector3.up * 0.2f;
+            mDifferentFloor = mPlayerTarget != null && Mathf.Abs(target.y - CombatPosition.y) > 0.85f;
+            Vector3 eye = CombatPosition + Vector3.up * 0.2f;
             mVisible = distance < 12f && !Physics.Linecast(eye, target + Vector3.up * 0.2f,
                 1 << 0, QueryTriggerInteraction.Ignore);
             mMemory = Mathf.Max(0f, mMemory - delta);
@@ -139,7 +145,10 @@ namespace Holygrail
             bool committed = CurrentAction == DirectorBehavior.Attack && mStagger <= 0f;
             if (!committed)
             {
-                var next = Choose(distance, threatened);
+                var next = selectAction == null
+                    ? Choose(distance, threatened)
+                    : FindBehaviour(selectAction(CanEngagePlayer(distance, FindAttackRange()),
+                        mMemory > 0f, mStagger > 0f, mCooldown > 0f));
                 if (next != mAction)
                 {
                     EndBranch();
@@ -186,6 +195,15 @@ namespace Holygrail
             return best;
         }
 
+        private Behaviour FindBehaviour(DirectorBehavior action)
+        {
+            foreach (var behaviour in mBehaviours)
+            {
+                if (behaviour != null && behaviour.Action == action) return behaviour;
+            }
+            return null;
+        }
+
         private float Score(Behaviour behaviour, float distance, bool threatened)
         {
             if (mStagger > 0f)
@@ -207,7 +225,7 @@ namespace Holygrail
                     }
 
                     return mVisible && !mDifferentFloor && !needsRest && mCooldown <= 0f && distance <= behaviour.Range &&
-                           Mathf.Abs(TargetPosition.y - Body.position.y) < 1.25f &&
+                           Mathf.Abs(TargetPosition.y - CombatPosition.y) < 1.25f &&
                            Stamina >= behaviour.StaminaCost ? (threatened ? 2f : 14f) * mAggression : 0f;
                 case DirectorBehavior.Guard:
                     return threatened && Stamina >= 8f ? 32f : 0f;
@@ -296,7 +314,7 @@ namespace Holygrail
                     {
                         mHit = true;
                         if (mVisible && !mDifferentFloor && Flat(TargetPosition - Body.position).magnitude <= mAction.Range + 0.15f &&
-                            Mathf.Abs(TargetPosition.y - Body.position.y) < 1.25f)
+                            Mathf.Abs(TargetPosition.y - CombatPosition.y) < 1.25f)
                         {
                             if (mPlayerTarget != null)
                             {
@@ -330,6 +348,10 @@ namespace Holygrail
                     break;
                 default:
                     Stamina = Mathf.Min(100f, Stamina + 8f * mFrameDelta);
+                    if (mAnimatedBody && mPlayerTarget != null && mVisible)
+                    {
+                        Pose(forward, 0f);
+                    }
                     break;
             }
             return result;
@@ -406,7 +428,10 @@ namespace Holygrail
         {
             if (forward.sqrMagnitude > 0.001f)
             {
-                Body.rotation = Quaternion.LookRotation(forward) * Quaternion.Euler(lean, 0f, 0f);
+                var facing = Quaternion.LookRotation(forward);
+                Body.rotation = mAnimatedBody
+                    ? Quaternion.RotateTowards(Body.rotation, facing, mAnimatedTurnSpeed * mFrameDelta)
+                    : facing * Quaternion.Euler(lean, 0f, 0f);
             }
         }
 

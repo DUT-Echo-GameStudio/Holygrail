@@ -15,7 +15,7 @@ namespace Holygrail
         private string mLastPrompt = "";
         private string mLastId = "";
 
-        private void Start()
+        private void OnEnable()
         {
             mController = GetComponent<CharacterController>();
             mStory = this.GetModel<IStoryModel>();

@@ -36,6 +36,15 @@ namespace Holygrail
             }
         }
 
+        private void OnEnable()
+        {
+            mStory = this.GetModel<IStoryModel>();
+            if (mDebugFocused || mStory.IsDialogueActive.Value)
+            {
+                UnlockCursor();
+            }
+        }
+
         private void Start()
         {
             if (Player == null)
@@ -45,7 +54,6 @@ namespace Holygrail
                 return;
             }
 
-            mStory = this.GetModel<IStoryModel>();
             mYaw = Player.transform.eulerAngles.y;
             mCurrentPivot = Player.transform.position + Vector3.up * PivotHeight;
 

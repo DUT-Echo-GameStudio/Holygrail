@@ -11,6 +11,7 @@ namespace Holygrail
         [SerializeField] private NpcInteractable mTeal;
         [SerializeField] private PlayerCombat mPlayerCombat;
         [SerializeField] private PirateEnemy mPiratePrefab;
+        [SerializeField] private SkeletonEnemy mSkeletonPrefab;
         [SerializeField] private Font mPirateFont;
 
         private DirectorSystem mDirector;
@@ -43,15 +44,21 @@ namespace Holygrail
             mPirateFont = pirateFont;
         }
 
-        private void Start()
+        private void OnEnable()
         {
             mDirector = Global.Interface.GetSystem<DirectorSystem>();
             mStory = Global.Interface.GetModel<IStoryModel>();
             mOrangeTree = mOrange.GetComponentInChildren<NpcBehaviourTree>();
             mTealTree = mTeal.GetComponentInChildren<NpcBehaviourTree>();
-            mSpawnCenter = mPlayer.position + Vector3.forward * 3.1f;
             mResetSubscription = Global.Interface.RegisterEvent<StoryResetEvent>(_ => ResetVisit());
         }
+
+        private void Start()
+        {
+            mSpawnCenter = mPlayer.position + Vector3.forward * 3.1f;
+        }
+
+        private void OnDisable() => mResetSubscription?.UnRegister();
 
         private void Update()
         {
@@ -141,6 +148,23 @@ namespace Holygrail
             mPirate.Spawn(mPlayerCombat, mPirateFont);
         }
 
+        public void SpawnSkeleton()
+        {
+            if (mStory == null || mStory.IsDialogueActive.Value || mSkeletonPrefab == null)
+            {
+                return;
+            }
+            if (!NavMesh.SamplePosition(mSpawnCenter + Vector3.right * 0.8f, out var spawn, 1f, NavMesh.AllAreas))
+            {
+                mDebugResult = "骷髅出生点没有导航";
+                return;
+            }
+
+            mPlayerCombat.Restore();
+            var skeleton = Instantiate(mSkeletonPrefab, spawn.position, Quaternion.identity, transform);
+            skeleton.Spawn(mPlayerCombat);
+        }
+
         private void ClearPirates()
         {
             if (mPirate != null)
@@ -154,12 +178,15 @@ namespace Holygrail
         {
             StopCombatDrill("剧情重置");
             ClearPirates();
+            foreach (var skeleton in GetComponentsInChildren<SkeletonEnemy>())
+            {
+                skeleton.Despawn();
+            }
             mPlayerCombat.Restore();
         }
 
         private void OnDestroy()
         {
-            mResetSubscription?.UnRegister();
             if (mDirector != null)
             {
                 StopCombatDrill("离开场景");
