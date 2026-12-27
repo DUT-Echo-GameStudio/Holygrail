@@ -1,63 +1,5 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &8754010743223531774
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 8039733433673648245}
-  - component: {fileID: 3487725849826535316}
-  m_Layer: 0
-  m_Name: BehaviourTree
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &8039733433673648245
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8754010743223531774}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 6309291838265373657}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &3487725849826535316
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8754010743223531774}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c4dcf6d0c9ee6aa41b42e7572c6675b2, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  mNpc: {fileID: 0}
-  mBehaviours:
-  - {fileID: 11400000, guid: 0852b6fd9d9f15e4bac5650a326a38cc, type: 2}
-  - {fileID: 11400000, guid: 7a3c9eb2f47aef2458d6f56777dcf10f, type: 2}
-  - {fileID: 11400000, guid: 0d19fe2c9f7c926429b236e86e4f7bee, type: 2}
-  - {fileID: 11400000, guid: ade6b9c2764f1a84ca2978922c36e534, type: 2}
-  - {fileID: 11400000, guid: a12755eefca4ed64f84310670d033aa1, type: 2}
-  - {fileID: 11400000, guid: 300437510034ff64988c4cbda344caf3, type: 2}
-  - {fileID: 11400000, guid: c01b742a9c053ce40a2c58e1ed9b0be5, type: 2}
-  - {fileID: 11400000, guid: 84eb2d61a9961cb4b8d1dfd7262c746d, type: 2}
-  mAggression: 1
-  mAnimatedBody: 1
-  mAnimatedTurnSpeed: 360
-  mCombatHeight: 0.8
 --- !u!1001 &3869082653585232511
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -206,10 +148,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: f1e5be3630db6a74b936f270b3b36872,
         type: 3}
       insertIndex: -1
-      addedObject: {fileID: 8039733433673648245}
-    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: f1e5be3630db6a74b936f270b3b36872,
-        type: 3}
-      insertIndex: -1
       addedObject: {fileID: 3724797212567988104}
     - targetCorrespondingSourceObject: {fileID: -5515783359193845756, guid: f1e5be3630db6a74b936f270b3b36872,
         type: 3}
@@ -232,6 +170,10 @@ PrefabInstance:
         type: 3}
       insertIndex: -1
       addedObject: {fileID: 4419967032605056798}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: f1e5be3630db6a74b936f270b3b36872,
+        type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4419967032605056799}
   m_SourcePrefab: {fileID: 100100000, guid: f1e5be3630db6a74b936f270b3b36872, type: 3}
 --- !u!4 &6309291838265373657 stripped
 Transform:
@@ -298,7 +240,7 @@ NavMeshAgent:
   m_GameObject: {fileID: 6684691854805723491}
   m_Enabled: 1
   m_AgentTypeID: 0
-  m_Radius: 0.32
+  m_Radius: 0.52
   m_Speed: 3.5
   m_Acceleration: 16
   avoidancePriority: 50
@@ -321,12 +263,31 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1f1270dcfb22f6643aa936061c55d38b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  mTree: {fileID: 3487725849826535316}
+  m_Name:
+  m_EditorClassIdentifier:
+  mLeaderOutlineMaterial: {fileID: 2100000, guid: c96f6e410d7447a688453908b7d6ce04, type: 2}
+  mTargetArea: {fileID: 4419967032605056799}
+  mChase: {fileID: 11400000, guid: 0852b6fd9d9f15e4bac5650a326a38cc, type: 2}
+  mSlash: {fileID: 11400000, guid: 7a3c9eb2f47aef2458d6f56777dcf10f, type: 2}
+  mTurnSpeed: 360
+  mHealPerSecond: 1
   mAnimator: {fileID: 2098590961974706117}
   mAgent: {fileID: 126237243355457235}
   mHitbox: {fileID: 1718211198429086900}
+--- !u!114 &4419967032605056799
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6684691854805723491}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 85bbf21bcab543b0a135fcb58e4f116e, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  mRadius: 32
+  mExtendedRadius: 48
 --- !u!4 &7165686881971348534 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -5515783359193845756, guid: f1e5be3630db6a74b936f270b3b36872,

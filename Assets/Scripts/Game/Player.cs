@@ -24,6 +24,8 @@ namespace Holygrail
         public AudioClip[] FootstepAudioClips;
         [Range(0, 1)] public float FootstepAudioVolume = 0.5f;
 
+        private PlayerCombat mCombat;
+        private VfxController mVfx;
         private IPlayerModel mPlayerModel;
         private IStoryModel mStoryModel;
 
@@ -54,6 +56,8 @@ namespace Holygrail
                 return;
             }
 
+            mCombat = GetComponent<PlayerCombat>();
+            mVfx = GetComponentInChildren<VfxController>(true);
             mPlayerModel = this.GetModel<IPlayerModel>();
             mStoryModel = this.GetModel<IStoryModel>();
 
@@ -71,7 +75,8 @@ namespace Holygrail
         {
             bool dialogueActive = mStoryModel.IsDialogueActive.Value;
 
-            if (dialogueActive)
+            bool movementLocked = dialogueActive || (mCombat != null && mCombat.MovementLocked);
+            if (movementLocked)
             {
                 this.SendCommand(new SetMoveInputCommand(Vector2.zero, false));
             }
@@ -87,7 +92,7 @@ namespace Holygrail
                 }
 
                 bool sprint = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-                this.SendCommand(new SetMoveInputCommand(input, sprint));
+                this.SendCommand(new SetMoveInputCommand(input, sprint && (mCombat == null || !mCombat.SprintLocked)));
 
                 if (Input.GetKeyDown(KeyCode.Space))
                 {
@@ -96,9 +101,27 @@ namespace Holygrail
             }
 
             GroundedCheck();
-            JumpAndGravity(dialogueActive);
-            Move(dialogueActive);
+            bool rootMotion = mCombat != null && mCombat.UsesAttackRootMotion;
+            if (rootMotion && mCombat.UsesSmashLift) mVerticalVelocity = 0f;
+            else JumpAndGravity(movementLocked || (mCombat != null && mCombat.JumpLocked));
+            Move(movementLocked);
         }
+
+        private void OnAnimatorMove()
+        {
+            if (mCombat != null && mCombat.UsesAttackRootMotion && Controller.enabled)
+            {
+                var displacement = AnimatorComponent.deltaPosition;
+                if (!mCombat.UsesSmashLift) displacement.y = mVerticalVelocity * Time.deltaTime;
+                else if (displacement.y > 0f) mCombat.CaptureSmashTargets();
+                Controller.Move(displacement);
+                mCombat.UpdateSmashLift();
+            }
+            if (mCombat != null && mCombat.UsesPunchRotation)
+                transform.rotation *= Quaternion.Euler(0f, AnimatorComponent.deltaRotation.eulerAngles.y, 0f);
+        }
+
+        private void OnAnimatorIK(int layerIndex) => mCombat?.ApplyAttackIK(layerIndex);
 
         private void GroundedCheck()
         {
@@ -166,9 +189,9 @@ namespace Holygrail
             }
         }
 
-        private void Move(bool dialogueActive)
+        private void Move(bool movementLocked)
         {
-            Vector2 moveInput = dialogueActive ? Vector2.zero : mPlayerModel.MoveInput.Value;
+            Vector2 moveInput = movementLocked ? Vector2.zero : mPlayerModel.MoveInput.Value;
             Vector3 inputDirection = new Vector3(moveInput.x, 0f, moveInput.y);
             float inputMagnitude = Mathf.Clamp01(inputDirection.magnitude);
 
@@ -182,7 +205,11 @@ namespace Holygrail
                 new Vector3(Controller.velocity.x, 0f, Controller.velocity.z).magnitude;
             const float speedOffset = 0.1f;
 
-            if (currentHorizontalSpeed < targetSpeed - speedOffset ||
+            if (movementLocked)
+            {
+                mSpeed = 0f;
+            }
+            else if (currentHorizontalSpeed < targetSpeed - speedOffset ||
                 currentHorizontalSpeed > targetSpeed + speedOffset)
             {
                 mSpeed = Mathf.Lerp(currentHorizontalSpeed, targetSpeed, Time.deltaTime * SpeedChangeRate);
@@ -193,6 +220,11 @@ namespace Holygrail
                 mSpeed = targetSpeed;
             }
 
+            if (mCombat != null && mCombat.SprintLocked)
+            {
+                mSpeed = Mathf.Min(mSpeed, MoveSpeed);
+                mAnimationBlend = Mathf.Min(mAnimationBlend, MoveSpeed);
+            }
             mAnimationBlend = Mathf.Lerp(mAnimationBlend, targetSpeed, Time.deltaTime * SpeedChangeRate);
             if (mAnimationBlend < 0.01f)
             {
@@ -210,12 +242,16 @@ namespace Holygrail
 
                 float rotation = Mathf.SmoothDampAngle(transform.eulerAngles.y, targetRotation,
                     ref mRotationVelocity, RotationSmoothTime);
-                transform.rotation = Quaternion.Euler(0f, rotation, 0f);
+                if (mCombat == null || !mCombat.Punching)
+                    transform.rotation = Quaternion.Euler(0f, rotation, 0f);
             }
 
             Vector3 moveDirection = Quaternion.Euler(0f, targetRotation, 0f) * Vector3.forward;
-            Controller.Move(moveDirection.normalized * (mSpeed * Time.deltaTime) +
-                            new Vector3(0f, mVerticalVelocity, 0f) * Time.deltaTime);
+            if (mCombat == null || !mCombat.UsesAttackRootMotion)
+            {
+                Controller.Move(moveDirection.normalized * (mSpeed * Time.deltaTime) +
+                                new Vector3(0f, mVerticalVelocity, 0f) * Time.deltaTime);
+            }
 
             AnimatorComponent.SetFloat(mAnimIdSpeed, mAnimationBlend);
             AnimatorComponent.SetFloat(mAnimIdMotionSpeed, Mathf.Max(inputMagnitude, 0.01f));
@@ -223,6 +259,21 @@ namespace Holygrail
 
         private void OnFootstep(AnimationEvent animationEvent)
         {
+            if (animationEvent.animatorClipInfo.weight > 0.5f && Grounded && mVfx != null)
+            {
+                var left = AnimatorComponent.GetBoneTransform(HumanBodyBones.LeftFoot);
+                var right = AnimatorComponent.GetBoneTransform(HumanBodyBones.RightFoot);
+                Vector3 step = transform.position;
+                if (left != null && right != null)
+                {
+                    var foot = left.position.y <= right.position.y ? left : right;
+                    if (Physics.Raycast(foot.position + Vector3.up * 0.35f, Vector3.down, out var ground,
+                            0.75f, GroundLayers, QueryTriggerInteraction.Ignore))
+                        step = ground.point;
+                }
+                mVfx.SetAnimatorTrigger(AnimatorComponent, "FootstepVfx", step);
+            }
+
             if (FootstepAudioClips == null || FootstepAudioClips.Length == 0)
             {
                 return;

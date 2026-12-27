@@ -32,7 +32,7 @@ namespace Holygrail
 
             if (behavior == DirectorBehavior.Wait || behavior == DirectorBehavior.Retreat ||
                 behavior == DirectorBehavior.Recover || behavior == DirectorBehavior.Stagger ||
-                behavior == DirectorBehavior.Guard)
+                behavior == DirectorBehavior.Guard || behavior == DirectorBehavior.Wander)
             {
                 return target.Kind == DirectorTargetKind.None && string.IsNullOrEmpty(target.Id);
             }

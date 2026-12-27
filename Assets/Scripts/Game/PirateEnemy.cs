@@ -1,5 +1,6 @@
 using QFramework;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace Holygrail
 {
@@ -7,6 +8,9 @@ namespace Holygrail
     {
         [SerializeField] private NpcBehaviourTree mTree;
         private Font mFont;
+        private NavMeshAgent mAgent;
+        private bool mSmashHeld;
+        private bool mAgentUpdatedPosition;
 
         public bool IsAlive => mTree.Fighting && mTree.Health > 0;
 
@@ -15,6 +19,7 @@ namespace Holygrail
         internal void Spawn(PlayerCombat player, Font font)
         {
             mFont = font;
+            mAgent = mTree.Body.GetComponent<NavMeshAgent>();
             mTree.BeginAgainstPlayer(player);
             mTree.Step(0f);
         }
@@ -26,9 +31,28 @@ namespace Holygrail
             Destroy(gameObject);
         }
 
+        Transform IEnemyTarget.CombatBody => mTree.Body;
+
+        void IEnemyTarget.SetSmashHeld(bool held)
+        {
+            if (mSmashHeld == held) return;
+            mSmashHeld = held;
+            if (held)
+            {
+                mTree.CancelAction();
+                if (!mAgent) return;
+                mAgentUpdatedPosition = mAgent.updatePosition;
+                mAgent.updatePosition = false;
+            }
+            else if (mAgent)
+            {
+                mAgent.updatePosition = mAgentUpdatedPosition;
+            }
+        }
+
         private void Update()
         {
-            if (IsAlive)
+            if (!mSmashHeld && IsAlive)
             {
                 mTree.Step(Time.deltaTime);
             }

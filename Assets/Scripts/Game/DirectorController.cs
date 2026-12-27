@@ -21,6 +21,7 @@ namespace Holygrail
         private NpcBehaviourTree mTealTree;
         private PirateEnemy mPirate;
         private Vector3 mSpawnCenter;
+        private StationNavMesh mNavigation;
         private string mDebugResult = "";
 
         public bool IsCombatDrillRunning => mOrangeTree != null && mOrangeTree.Fighting;
@@ -55,6 +56,7 @@ namespace Holygrail
 
         private void Start()
         {
+            mNavigation = FindObjectOfType<StationNavMesh>();
             mSpawnCenter = mPlayer.position + Vector3.forward * 3.1f;
         }
 
@@ -154,7 +156,18 @@ namespace Holygrail
             {
                 return;
             }
-            if (!NavMesh.SamplePosition(mSpawnCenter + Vector3.right * 0.8f, out var spawn, 1f, NavMesh.AllAreas))
+            var origin = mSpawnCenter + Vector3.right * 0.8f;
+            var squads = Global.Interface.GetSystem<SkeletonSquadSystem>();
+            int index = 0;
+            NavMeshHit spawn;
+            while (!NavMesh.SamplePosition(origin, out spawn, 0.6f, NavMesh.AllAreas) ||
+                   !squads.Available(null, spawn.position))
+            {
+                index++;
+                if (index > 64) break;
+                origin = mSpawnCenter + Quaternion.Euler(0, index * 137.5f, 0) * Vector3.right * (1.25f * Mathf.Sqrt(index));
+            }
+            if (index > 64)
             {
                 mDebugResult = "骷髅出生点没有导航";
                 return;
@@ -162,7 +175,7 @@ namespace Holygrail
 
             mPlayerCombat.Restore();
             var skeleton = Instantiate(mSkeletonPrefab, spawn.position, Quaternion.identity, transform);
-            skeleton.Spawn(mPlayerCombat);
+            skeleton.Spawn(mPlayerCombat, mNavigation != null ? mNavigation.CoverPoints : System.Array.Empty<Vector3>());
         }
 
         private void ClearPirates()

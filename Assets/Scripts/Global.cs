@@ -11,6 +11,7 @@ namespace Holygrail
             RegisterModel(new DirectorModel());
             RegisterSystem<IStoryRuleSystem>(new StoryRuleSystem());
             RegisterSystem(new DirectorSystem());
+            RegisterSystem(new SkeletonSquadSystem());
             RegisterUtility<IDialogueUiUtility>(new DialogueUiUtility());
             RegisterUtility(new BehaviourTreeUtility());
             RegisterUtility(new FloatingTextUtility());

@@ -17,7 +17,7 @@ namespace Holygrail.EditorTools
         {
             "best", "broadcast", "silence", "interaction",
             "director_rules", "director_combat",
-            "pirate_combat", "pirate_pressure", "pirate_stairs", "pirate_group", "entity_info", "skeleton_combat"
+            "pirate_combat", "pirate_pressure", "pirate_stairs", "pirate_group", "entity_info", "skeleton_combat", "skeleton_tactics", "skeleton_search", "skeleton_outline", "robot_combat", "player_invisibility"
         };
 
         [SerializeField] private int mScenarioIndex;

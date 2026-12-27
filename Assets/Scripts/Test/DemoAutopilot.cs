@@ -60,6 +60,21 @@ namespace Holygrail
                 case "pirate_combat":
                     yield return RunPirateCombat();
                     break;
+                case "skeleton_search":
+                    yield return RunSkeletonSearch();
+                    break;
+                case "skeleton_outline":
+                    yield return RunSkeletonOutline();
+                    break;
+                case "player_invisibility":
+                    yield return RunPlayerInvisibility();
+                    break;
+                case "robot_combat":
+                    yield return RunRobotCombat();
+                    break;
+                case "skeleton_tactics":
+                    yield return RunSkeletonTactics();
+                    break;
                 case "skeleton_combat":
                     yield return RunSkeletonCombat();
                     break;
@@ -212,12 +227,12 @@ namespace Holygrail
             Check(playerLabel != null && enemyLabel != null, "调试构建创建头顶 TMP 标签");
             if (mFailed) yield break;
             Check(playerLabel.gameObject.activeSelf && enemyLabel.gameObject.activeSelf, "调试标签默认显示");
-            playerDisplay.ToggleDisplay();
-            enemyDisplay.ToggleDisplay();
+            EntityInfoDisplay.ToggleDisplay();
+            yield return null;
             Check(!playerLabel.gameObject.activeSelf && !enemyLabel.gameObject.activeSelf, "显示开关关闭标签");
-            playerDisplay.ToggleDisplay();
-            enemyDisplay.ToggleDisplay();
-            Check(playerLabel.text.Contains("攻击力") && playerLabel.text.Contains(player.Atk.ToString("0.##")) &&
+            EntityInfoDisplay.ToggleDisplay();
+            yield return null;
+            Check(playerLabel.text.Contains("攻击力") && playerLabel.text.Contains(player.AtkNormal.ToString("0.##")) &&
                 playerLabel.text.Contains("速度") && playerLabel.text.Contains("血量"), "玩家默认显示全部属性");
             Check(enemyLabel.text.Contains("100/100") && enemyLabel.text.Contains("行为") &&
                 enemyLabel.text.Contains("追击"), "敌人默认显示血量和正在执行的行为");
@@ -269,6 +284,440 @@ namespace Holygrail
             material.IsKeywordEnabled("OUTLINE_ON") && material.GetFloat("_OutlineWidth") > 0f &&
             material.GetColor("_OutlineColor") == Color.black;
 
+        private IEnumerator ExpectTactic(Func<bool> condition, float seconds, string description)
+        {
+            float deadline = Time.time + seconds;
+            while (!condition() && Time.time < deadline) yield return null;
+            Check(condition(), description);
+            if (!condition())
+                foreach (var enemy in FindObjectsOfType<SkeletonEnemy>())
+                    Log($"{enemy.SquadId} {enemy.Health} {enemy.Objective} {enemy.Current} {enemy.transform.position} -> {enemy.Sensor.TargetPos} cover {enemy.Sensor.CoveragePos}");
+        }
+
+        private IEnumerator RunSkeletonSearch()
+        {
+            var player = FindObjectOfType<PlayerCombat>();
+            player.GetComponent<Player>().enabled = false;
+            player.GetComponent<CharacterController>().enabled = false;
+            var origin = player.transform.position;
+            FindObjectOfType<DirectorController>().SpawnSkeleton();
+            var enemy = FindObjectOfType<SkeletonEnemy>();
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Chase, 5, "初次目击并追击");
+            if (mFailed) yield break;
+            var area = enemy.GetComponent<TargetArea>();
+            Check(area.Contains(enemy.transform.position + Vector3.right * (area.Radius - 0.1f)) &&
+                !area.Contains(enemy.transform.position + Vector3.right * (area.Radius + 0.1f)), "索敌半径边界");
+            var trail = enemy.Sensor.TargetPrevPosList;
+            for (int i = 1; i <= 3; i++)
+            {
+                player.transform.position = origin + Vector3.left * (i * 2);
+                yield return null;
+                yield return null;
+            }
+            Check(trail.Count == 3 && trail[0].position == origin + Vector3.left * 2 &&
+                trail[1].position == origin + Vector3.left * 4 && trail[2].position == player.transform.position,
+                "连续四次目击保留最近三个世界坐标");
+            if (mFailed) yield break;
+            var last = player.transform.position;
+            Check(enemy.GetComponent<NavMeshAgent>().Warp(origin), "固定观察点");
+            var points = FindObjectOfType<StationNavMesh>().CoverPoints;
+            player.transform.position = Array.Find(points, point => area.Contains(point) &&
+                SkeletonSensor.Covered(point, enemy.transform.position) &&
+                !SkeletonSensor.Visible(enemy.transform.position, point));
+            Physics.SyncTransforms();
+            Check(area.Contains(player.transform.position) &&
+                !SkeletonSensor.Visible(enemy.transform.position, player.transform.position), "范围内被场景障碍物遮挡");
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Search, 1, "丢失视野切换搜索");
+            player.transform.position = origin + Vector3.right * (area.Radius + 20f);
+            yield return ExpectTactic(() => Vector3.Distance(enemy.transform.position, last) < 0.5f, 6, "走到最后目击点");
+            Check(trail.Count == 3 && trail[2].position == last && enemy.Sensor.PlayerPos == last,
+                "失去视野后记忆坐标保持不动");
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Search &&
+                Vector3.Distance(enemy.transform.position, last) > 1f, 3, "继续搜索周围可达位置");
+            player.transform.position = origin;
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Chase &&
+                enemy.Sensor.PlayerPos == origin, 2, "重获视野后中断搜索并追击");
+            player.transform.position = origin + Vector3.right * (area.Radius + 20f);
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Search, 1, "离开范围再次搜索");
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Search &&
+                enemy.Sensor.TargetPos == enemy.Sensor.PlayerPos, 20f, "Finished checking search points");
+            yield return new WaitForSeconds(0.5f);
+            Check(enemy.Current == SkeletonAction.Search && trail.Count > 0, "Search lingers before wandering");
+            yield return ExpectTactic(() => trail.Count == 0, 4, "Search clears the exhausted trail");
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Wander, 1,
+                "Exhausted search starts wandering without the spawn idle delay");
+            player.transform.position = origin;
+            yield return ExpectTactic(() => trail.Count > 0, 2, "搜索完毕仍可重新索敌");
+            if (trail.Count == 0) yield break;
+            float areaRadius = area.Radius;
+            var marker = trail[0];
+            enemy.Despawn();
+            yield return null;
+            Check(marker == null && trail.Count == 0, "销毁时释放记忆节点");
+
+            player.transform.position = origin + Vector3.right * (areaRadius + 30f);
+            FindObjectOfType<DirectorController>().SpawnSkeleton();
+            var newEnemy = FindObjectOfType<SkeletonEnemy>();
+            if (newEnemy == null)
+            {
+                Check(false, "Unalerted skeleton spawned");
+                yield break;
+            }
+            yield return ExpectTactic(() => newEnemy.IsAlive, 5, "Unalerted skeleton finished spawning");
+            Check(newEnemy.Objective == SkeletonGoal.Idle && !newEnemy.Current.HasValue,
+                "Unalerted skeleton starts idle");
+            yield return new WaitForSeconds(1);
+            Check(!newEnemy.Current.HasValue, "Unalerted skeleton remains idle before timeout");
+            var start = newEnemy.transform.position;
+            yield return ExpectTactic(() => newEnemy.Current == SkeletonAction.Wander &&
+                Vector3.Distance(start, newEnemy.transform.position) > 0.5f, 6, "Idle timeout leads to walking");
+            player.transform.position = newEnemy.transform.position + newEnemy.transform.forward * 3f;
+            yield return ExpectTactic(() => newEnemy.Sensor.CanSee && newEnemy.Current != SkeletonAction.Wander,
+                2, "Sighting interrupts patrol");
+        }
+
+        private IEnumerator RunSkeletonOutline()
+        {
+            var director = FindObjectOfType<DirectorController>();
+            EntityInfoDisplay.ToggleDisplay();
+            for (int i = 0; i < 4; i++) director.SpawnSkeleton();
+            var group = FindObjectsOfType<SkeletonEnemy>();
+            yield return ExpectTactic(() => Array.TrueForAll(group, unit => unit.IsAlive), 5, "Skeletons spawned");
+            var leader = Array.Find(group, unit => unit.IsSquadLeader);
+            var mates = Array.FindAll(group, unit => !unit.IsSquadLeader);
+            if (leader == null || mates.Length != 3)
+            {
+                Fail("Expected one squad leader and three squadmates");
+                yield break;
+            }
+
+            var label = leader.GetComponentInChildren<TMPro.TextMeshPro>(true);
+            Check(!label.gameObject.activeSelf && !HasLeaderOutline(leader), "New leaders inherit hidden debug display");
+            EntityInfoDisplay.ToggleDisplay();
+            yield return null;
+            Check(label.gameObject.activeSelf && HasLeaderOutline(leader), "F2 shows leader outline and label");
+            Check(Array.TrueForAll(mates, unit => !HasLeaderOutline(unit)), "Squadmates have no outline");
+            EntityInfoDisplay.ToggleDisplay();
+            yield return null;
+            Check(!label.gameObject.activeSelf && !HasLeaderOutline(leader), "F2 hides leader outline and label");
+            EntityInfoDisplay.ToggleDisplay();
+            yield return null;
+
+            leader.ReceiveHit(Vector3.zero, 1000);
+            Check(!HasLeaderOutline(leader), "Dead leader loses outline immediately");
+            yield return null;
+            var replacement = Array.Find(mates, unit => unit.IsSquadLeader);
+            Check(replacement != null && HasLeaderOutline(replacement), "Replacement leader gains outline");
+        }
+
+        private static bool HasLeaderOutline(SkeletonEnemy enemy)
+        {
+            return Array.Exists(enemy.GetComponentsInChildren<SkinnedMeshRenderer>(),
+                mesh => mesh.name == "Leader Outline" && mesh.sharedMaterial.name == "SquadLeaderOutline");
+        }
+
+        private IEnumerator RunSkeletonTactics()
+        {
+            var director = FindObjectOfType<DirectorController>();
+            var player = FindObjectOfType<PlayerCombat>();
+            director.SpawnSkeleton();
+            var enemy = FindObjectOfType<SkeletonEnemy>();
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Chase, 5, "发现玩家后进入追击");
+            if (mFailed) yield break;
+            var agent = enemy.GetComponent<NavMeshAgent>();
+            Check(!agent.updateRotation && enemy.Sensor.CoveragePos.HasValue &&
+                enemy.Sensor.PlayerPos.HasValue && enemy.Sensor.PlayerHealth == player.Health &&
+                enemy.Sensor.SelfHealth == enemy.Health, "记录玩家、自己和可达掩体，导航关闭自动旋转");
+            enemy.ReceiveHit(Vector3.zero, 20);
+            Check(!enemy.Current.HasValue && agent.isStopped, "受击中断计划并停止导航");
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Flank, 1, "轻伤恢复后侧移");
+            var start = enemy.transform.position;
+            yield return ExpectTactic(() => Vector3.Distance(start, enemy.transform.position) > 0.3f, 1, "实际侧移");
+            enemy.ReceiveHit(Vector3.zero, 60);
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Escort, 1, "重伤撤离");
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Hide && enemy.Health > 21, 12, "进入掩体回血");
+            Check(enemy.Sensor.AtCover && SkeletonSensor.Covered(enemy.transform.position, player.transform.position),
+                "掩体挡住头部和躯干");
+            float healRate = new UnityEditor.SerializedObject(enemy).FindProperty("mHealPerSecond").floatValue;
+            float recoveryTime = (75f - enemy.Health) / healRate;
+            yield return ExpectTactic(() => enemy.Health >= 75 && enemy.Current == SkeletonAction.Chase, recoveryTime + 7f, "恢复后再次追击");
+            enemy.ReceiveHit(Vector3.zero, 55);
+            yield return new WaitForSeconds(0.45f);
+            var close = player.transform.position + Vector3.forward * 1.15f;
+            Check(agent.Warp(close), "模拟撤离时被追上");
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Attack && enemy.Objective == SkeletonGoal.Counter,
+                2, "撤退途中反击");
+            yield return ExpectTactic(() => player.Health < player.MaxHealth, 2, "反击实际命中");
+            player.Health = 10;
+            yield return ExpectTactic(() => enemy.Current == SkeletonAction.Kill, 4, "低血量仍优先补刀");
+            yield return ExpectTactic(() => player.Health == 0, 3, "补刀命中致死");
+            enemy.Despawn();
+            yield return null;
+
+            director.SpawnSkeleton();
+            var hunter = FindObjectOfType<SkeletonEnemy>();
+            yield return ExpectTactic(() => hunter.IsAlive, 5, "第二名骷髅出生");
+            hunter.ReceiveHit(Vector3.zero, 40);
+            yield return ExpectTactic(() => hunter.Current == SkeletonAction.Escort && hunter.Health == 60,
+                1, "单次重击后即使血量尚足也撤离");
+            player.Health = 10;
+            yield return ExpectTactic(() => hunter.Objective == SkeletonGoal.Finish &&
+                hunter.Current == SkeletonAction.Chase, 2, "远处发现残血玩家放弃撤退");
+            yield return ExpectTactic(() => player.Health == 0, 5, "追到攻击距离完成补刀");
+            hunter.Despawn();
+            yield return null;
+
+            player.DebugInvincible = true;
+            for (int i = 0; i < 4; i++) director.SpawnSkeleton();
+            var group = FindObjectsOfType<SkeletonEnemy>();
+            yield return ExpectTactic(() => Array.TrueForAll(group, unit => unit.IsAlive), 5, "整队出生");
+            var leader = Array.Find(group, unit => unit.IsSquadLeader);
+            var mates = Array.FindAll(group, unit => !unit.IsSquadLeader);
+            Check(leader != null && mates.Length == 3, "四人小队只有一名队长");
+            if (leader == null || mates.Length != 3) yield break;
+            var eyes = Array.Find(leader.GetComponentsInChildren<SkinnedMeshRenderer>(), mesh => mesh.name == "Skeleton_Minion_Eyes");
+            var block = new MaterialPropertyBlock();
+            eyes.GetPropertyBlock(block);
+            var color = block.GetColor("_BaseColor");
+            Check(color.r > color.g && color.g > color.b, "队长眼部为橙色");
+            yield return ExpectTactic(() => leader.Current == SkeletonAction.Escort, 2, "队长拉开距离");
+            yield return ExpectTactic(() => mates[0].Objective == SkeletonGoal.Protect, 2, "无法速杀时掩护撤退");
+            yield return ExpectTactic(() => leader.Sensor.Distance >= 5 && leader.Current == null, 5, "队长在远处观察");
+            yield return new WaitForSeconds(1);
+            foreach (var mate in mates) Log($"队员 {mate.transform.position} {mate.Current} -> {mate.Sensor.TargetPos}");
+            Check(Vector3.Distance(mates[0].transform.position, mates[1].transform.position) > 0.9f &&
+                Vector3.Distance(mates[0].transform.position, mates[2].transform.position) > 0.9f &&
+                Vector3.Distance(mates[1].transform.position, mates[2].transform.position) > 0.9f, "近战站位保持间距");
+            mates[0].ReceiveHit(Vector3.zero, 80);
+            yield return ExpectTactic(() => mates[1].Objective == SkeletonGoal.Support, 2, "健康队员支援濒死同伴");
+            Check(mates[1].Sensor.TeamMateHealth == 20 && mates[1].Sensor.SquadMatePos.HasValue &&
+                mates[1].Sensor.SquadLeaderPos.HasValue && mates[1].Sensor.SquadLeaderHealth == leader.Health,
+                "队员、队长位置与血量配对");
+            mates[1].ReceiveHit(Vector3.zero, 65);
+            yield return ExpectTactic(() => mates[1].Objective == SkeletonGoal.Recover, 2, "自身血量不足先自保");
+            leader.ReceiveHit(Vector3.zero, 85);
+            yield return ExpectTactic(() => mates[1].Objective == SkeletonGoal.Protect, 2, "低血量也救濒死队长");
+            Check(mates[1].Current == SkeletonAction.Chase || mates[1].Current == SkeletonAction.Attack,
+                "救队长时执行拦截或攻击");
+            leader.ReceiveHit(Vector3.zero, 1000);
+            Check(Array.FindAll(mates, unit => unit.IsSquadLeader).Length == 1, "队长死亡后三人重新选举");
+            for (int i = 0; i < 3; i++) director.SpawnSkeleton();
+            yield return null;
+            var members = Global.Interface.GetSystem<SkeletonSquadSystem>().Members;
+            int leaders = 0;
+            int firstTeam = 0;
+            foreach (var member in members)
+            {
+                if (member.IsLeader) leaders++;
+                if (member.SquadId == 1) firstTeam++;
+            }
+            Check(members.Count == 6 && leaders == 2 && firstTeam == 3, "六人分两队");
+            foreach (var unit in FindObjectsOfType<SkeletonEnemy>()) unit.Despawn();
+            yield return null;
+            Check(members.Count == 0, "清理后释放队员和预约点");
+
+            for (int i = 0; i < 3; i++) director.SpawnSkeleton();
+            group = FindObjectsOfType<SkeletonEnemy>();
+            leader = Array.Find(group, unit => unit.IsSquadLeader);
+            mates = Array.FindAll(group, unit => !unit.IsSquadLeader);
+            int offset = -1;
+            foreach (var unit in group)
+            {
+                var point = player.transform.position + new Vector3(13.5f, 0, offset++ * 1.5f);
+                Check(unit.GetComponent<NavMeshAgent>().Warp(point), "远距离观察位可达");
+            }
+            yield return ExpectTactic(() => leader.Sensor.CanSee && !mates[0].Sensor.CanSee &&
+                mates[0].Sensor.PlayerPos.HasValue && mates[0].Current == SkeletonAction.Chase,
+                5, "队长在普通视距外发现玩家并共享位置");
+        }
+
+        private IEnumerator RunPlayerInvisibility()
+        {
+            var hud = FindObjectOfType<DebugHUD>();
+            var player = FindObjectOfType<PlayerCombat>();
+            var director = FindObjectOfType<DirectorController>();
+            var toggle = Array.Find(hud.GetComponentsInChildren<Toggle>(true),
+                item => item.gameObject.name == "Invisibility");
+            Check(toggle != null && !toggle.isOn, "Invisibility checkbox starts off");
+            if (toggle == null) yield break;
+
+            var renderer = player.GetComponentInChildren<SkinnedMeshRenderer>();
+            var original = renderer.sharedMaterial;
+            director.SpawnSkeleton();
+            var skeleton = FindObjectOfType<SkeletonEnemy>();
+            yield return ExpectTactic(() => skeleton.Current == SkeletonAction.Chase, 5, "Skeleton detects player");
+
+            toggle.isOn = true;
+            var transparent = renderer.sharedMaterial;
+            Check(player.DebugInvisible && transparent != original &&
+                Mathf.Approximately(transparent.GetColor("_BaseColor").a, 0.5f) &&
+                transparent.GetFloat("_Surface") == 1f, "Checkbox applies transparent material at 50 percent opacity");
+            director.SpawnPirate();
+            var tree = FindObjectOfType<PirateEnemy>().GetComponentInChildren<NpcBehaviourTree>();
+            yield return ExpectTactic(() => skeleton.Current == SkeletonAction.Wander &&
+                skeleton.Sensor.TargetPrevPosList.Count == 0, 3, "Skeleton drops the target and wanders");
+            Check(tree.CurrentAction == DirectorBehavior.Wait && !skeleton.Sensor.CanSee,
+                "Both enemies ignore the invisible player");
+            float health = player.Health;
+            player.ReceiveHit(12);
+            Check(Mathf.Approximately(player.Health, health), "Invisible player ignores a pending hit");
+
+            toggle.isOn = false;
+            Check(!player.DebugInvisible && renderer.sharedMaterial == original, "Original material is restored");
+            yield return ExpectTactic(() => skeleton.Sensor.CanSee && tree.CurrentAction != DirectorBehavior.Wait,
+                3, "Both enemies can detect player again");
+        }
+
+        private IEnumerator RunRobotCombat()
+        {
+            var player = FindObjectOfType<PlayerCombat>();
+            var robot = player.GetComponent<Player>();
+            var animator = robot.AnimatorComponent;
+
+            Check(animator.avatar != null && animator.avatar.isHuman && animator.avatar.name == "KyleRobotAvatar",
+                "Combat uses the Kyle humanoid avatar");
+            int upper = animator.GetLayerIndex("Upper Body");
+            Check(upper > 0, "Combat has an upper-body animation layer");
+            Check(player.TryAttack(), "First attack accepted");
+            foreach (var name in new[] { "Attack1", "Attack2", "Smash" })
+            {
+                var attackForward = player.transform.forward;
+                yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(0).IsName("Base Layer.Attack." + name),
+                    1f, name + " plays");
+                Check(!player.TryAttack(), "Active swing rejects extra clicks");
+                if (name != "Smash")
+                {
+                    bool left = name == "Attack1";
+                    var shoulder = animator.GetBoneTransform(left ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm);
+                    var fist = animator.GetBoneTransform(left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+                    float impact = left ? 0.42f : 0.56f;
+                    yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(0).normalizedTime >= impact,
+                        2f, name + " reaches the impact frame");
+                    float turn = Vector3.Angle(attackForward, player.transform.forward);
+                    float aim = Vector3.Angle(attackForward, Vector3.ProjectOnPlane(fist.position - shoulder.position, Vector3.up));
+                    Check(turn > 15f && aim < 15f, $"{name} pivots {turn:F1} degrees and lands {aim:F1} degrees from forward");
+                }
+                float ground = player.transform.position.y;
+                float peak = ground;
+                float landingFootYaw = float.NaN;
+                float landingHeight = float.NaN;
+                var leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+                var leftToe = animator.GetBoneTransform(HumanBodyBones.LeftToes);
+                float deadline = Time.time + 4f;
+                while (!player.AttackReady && Time.time < deadline)
+                {
+                    peak = Mathf.Max(peak, player.transform.position.y);
+                    if (name == "Smash" && float.IsNaN(landingFootYaw) &&
+                        animator.GetCurrentAnimatorStateInfo(0).normalizedTime >= 0.65f &&
+                        leftFoot != null && leftToe != null)
+                    {
+                        var footDirection = Vector3.ProjectOnPlane(leftToe.position - leftFoot.position, Vector3.up);
+                        landingFootYaw = Vector3.Angle(player.transform.forward, footDirection);
+                        if (Physics.Raycast(player.transform.position + Vector3.up, Vector3.down,
+                            out var floor, 3f, robot.GroundLayers, QueryTriggerInteraction.Ignore))
+                            landingHeight = player.transform.position.y - floor.point.y;
+                    }
+                    yield return null;
+                }
+                Check(player.AttackReady, name + " finishes");
+                if (name != "Smash")
+                {
+                    yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(upper).IsName("Upper Body.Block"),
+                        0.25f, "Combo window plays a mobile IdleBlock");
+                    Check(player.TryAttack(), "Click within one-second window");
+                }
+                else
+                {
+                    Check(Mathf.Abs(landingHeight) < 0.13f, $"Smash reaches the ground during impact recovery ({landingHeight:F2}m)");
+                    Check(landingFootYaw < 20f, $"Smash left foot faces forward on landing ({landingFootYaw:F1} degrees)");
+                    Check(peak - ground > 0.35f, "Smash raises the CharacterController off the ground");
+                    Check(animator.GetLayerWeight(upper) == 0f, "Smash returns to base locomotion");
+                }
+            }
+
+            Check(player.TryAttack(), "New combo starts");
+            yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(0).IsName("Base Layer.Attack.Attack1"),
+                1f, "Smash resets the combo");
+            yield return ExpectTactic(() => !player.MovementLocked, 4f, "New Attack1 finishes");
+            yield return new WaitForSeconds(1.1f);
+            Check(animator.GetLayerWeight(upper) == 0f, "Expired window clears IdleBlock");
+            Check(player.TryAttack(), "Click after window accepted");
+            yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(0).IsName("Base Layer.Attack.Attack1"),
+                1f, "Expired combo starts at Attack1");
+
+            yield return ExpectTactic(() => player.AttackReady &&
+                animator.GetCurrentAnimatorStateInfo(upper).IsName("Upper Body.Block"), 3f,
+                "Attack1 enters the combo stance before interruption");
+            var front = player.transform.position + player.transform.forward;
+            player.ReceiveHit(5f, front);
+            yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(upper).IsName("Upper Body.Hit.Unblocked"),
+                1f, "Unblocked hit plays");
+            Check(Array.Exists(animator.GetCurrentAnimatorClipInfo(upper), info =>
+                info.weight > 0.5f && UnityEditor.AssetDatabase.GetAssetPath(info.clip).EndsWith("/HitSmall.fbx")),
+                "Light hit plays the HitSmall clip");
+            Check(player.SprintLocked, "Hit reaction prevents sprinting");
+            Check(!player.MovementLocked, "Movement stays enabled during unblocked hit");
+            yield return ExpectTactic(() => player.AttackReady, 3f, "Light hit finishes");
+
+            Check(animator.GetLayerWeight(upper) == 0f, "Hit interrupts the combo stance");
+            Check(player.TryAttack(), "Attack accepted after recovering from hit");
+            yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(0).IsName("Base Layer.Attack.Attack1"),
+                1f, "Interrupted combo restarts at Attack1");
+            yield return ExpectTactic(() => player.AttackReady, 4f, "Restarted Attack1 finishes");
+
+            // Drive the same blocking and animation methods as Update without requiring a mouse.
+            player.enabled = false;
+            player.SetBlocking(true);
+            yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(upper).IsName("Upper Body.Block") &&
+                animator.GetCurrentAnimatorStateInfo(upper).normalizedTime > 1f, 4f, "Hold block through one full loop");
+            Check(animator.GetCurrentAnimatorStateInfo(upper).loop && !player.MovementLocked &&
+                player.SprintLocked && player.JumpLocked, "Blocking loops and permits walking with sprint and jump locked");
+            float health = player.Health;
+            player.ReceiveHit(24f, front);
+            yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(upper).IsName("Upper Body.Hit.Blocked"),
+                1f, "Frontal hit while blocking plays Blocked blend tree");
+            Check(animator.GetFloat("HitDamage") == 1f && Mathf.Approximately(player.Health, health - 6f),
+                "Heavy blocked hit selects HitBigBlock and reduces damage");
+            Check(Array.Exists(animator.GetCurrentAnimatorClipInfo(upper), info =>
+                info.weight > 0.5f && UnityEditor.AssetDatabase.GetAssetPath(info.clip).EndsWith("/HitBigBlock.fbx")),
+                "Heavy blocked hit plays the HitBigBlock clip");
+            Check(!player.MovementLocked, "Movement stays enabled during blocked hit");
+            yield return new WaitForSeconds(2.5f);
+            player.TickAnimation();
+            yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(upper).IsName("Upper Body.Block"),
+                1f, "Returns to IdleBlock while block is held");
+            health = player.Health;
+            Check(player.TryAttack(), "Attack starts from guard");
+            player.ReceiveHit(5f, front);
+            yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(0).IsName("Base Layer.Attack.Attack1"),
+                1f, "Taking damage during a guard attack preserves the swing");
+            Check(Mathf.Approximately(player.Health, health - 5f) && animator.GetLayerWeight(upper) == 0f,
+                "Guard attack takes damage without playing a hit reaction");
+            float guardAttackDeadline = Time.time + 3f;
+            while (!player.IsBlocking && Time.time < guardAttackDeadline)
+            {
+                player.TickAnimation();
+                yield return null;
+            }
+            Check(player.IsBlocking, "Holding guard resumes blocking after the swing");
+            player.SetBlocking(false);
+            Check(!player.MovementLocked, "Releasing block keeps locomotion available");
+            player.enabled = true;
+            yield return new WaitForSeconds(1.1f);
+            Check(player.TryAttack(true), "Moving punch accepted");
+            yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(upper).IsName("Upper Body.Attack.Attack1"),
+                1f, "Moving punch uses the upper-body mask");
+            Check(!player.MovementLocked && player.SprintLocked, "Moving punch allows walking and prevents sprinting");
+            yield return ExpectTactic(() => player.AttackReady, 4f, "Moving punch finishes");
+            player.ReceiveHit(1000f);
+            yield return ExpectTactic(() => animator.GetCurrentAnimatorStateInfo(0).IsName("Base Layer.Death") &&
+                animator.GetCurrentAnimatorStateInfo(0).normalizedTime > 1f, 4f, "Death plays to the end");
+            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            float hipsHeight = hips.position.y - player.transform.position.y;
+            Check(hipsHeight < 0.45f && hipsHeight > -0.2f, $"Death hips near the floor ({hipsHeight:F2}m)");
+
+        }
+
         private IEnumerator RunSkeletonCombat()
         {
             var hud = FindObjectOfType<DebugHUD>();
@@ -312,7 +761,10 @@ namespace Holygrail
                 player.transform.rotation = Quaternion.LookRotation(toEnemy);
             }
             Physics.SyncTransforms();
-            Check(player.TryAttack(), "玩家普通攻击可命中骷髅兵");
+            player.DebugInvincible = true;
+            yield return ExpectTactic(() => player.AttackReady, 3f, "Player recovered before counterattack");
+            Check(player.TryAttack(), "Player attack starts");
+            yield return ExpectTactic(() => player.LastAttackHit, 2f, "Player hits skeleton on swing");
             yield return new WaitForSeconds(0.13f);
             Check(animator.GetCurrentAnimatorStateInfo(0).IsName("Hurt"), "非致命伤播放受击动画");
             skeleton.ReceiveHit(Vector3.zero, 1000f);
@@ -342,7 +794,7 @@ namespace Holygrail
             Check(ui != null && player != null && FindObjectsOfType<PirateEnemy>().Length == 0,
                 "开场没有海盗");
             if (mFailed) yield break;
-            Check(!player.TryAttack() && FloatingTextCount("攻击！") == 1, "挥空也显示攻击飘字");
+            Check(player.TryAttack() && FloatingTextCount("攻击！") == 1, "挥空也显示攻击飘字");
             Check(!player.TryAttack() && FloatingTextCount("攻击！") == 1, "冷却期间不重复显示攻击飘字");
             var swing = Array.Find(FindObjectsOfType<TextMesh>(), mesh => mesh.text == "攻击！");
             if (swing == null) yield break;
@@ -377,8 +829,10 @@ namespace Holygrail
             Check(NavMesh.SamplePosition(targetPosition, out var hit, 0.75f, NavMesh.AllAreas) &&
                 agent.Warp(hit.position), "可以将海盗移到近身测试位置");
             Physics.SyncTransforms();
-            Check(player.TryAttack() && target.GetComponentInChildren<NpcBehaviourTree>().Health < 100,
-                "玩家能反击海盗");
+            player.DebugInvincible = true;
+            yield return ExpectTactic(() => player.AttackReady, 3f, "Player recovers from hit");
+            Check(player.TryAttack(), "Player starts pirate counterattack");
+            yield return ExpectTactic(() => player.LastAttackHit, 2f, "Player hits pirate on swing");
             Check(FloatingTextCount("攻击！") == 1, "成功命中时仍显示攻击飘字");
             target.ReceiveHit(player.transform.forward, 100f);
             Check(!target.IsAlive && FloatingTextCount("啊！") == 1, "死亡显示一次叫喊");

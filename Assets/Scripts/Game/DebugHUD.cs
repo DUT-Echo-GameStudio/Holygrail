@@ -14,6 +14,7 @@ namespace Holygrail
         [SerializeField] private PlayerCombat mPlayerCombat;
         [SerializeField] private Toggle mInvincibleToggle;
         [SerializeField] private Toggle mDamage999Toggle;
+        [SerializeField] private Toggle mInvisibleToggle;
         [field: SerializeField] internal Button DrillButton { get; private set; }
         [field: SerializeField] internal Button PirateButton { get; private set; }
         [field: SerializeField] internal Button SkeletonButton { get; private set; }
@@ -35,6 +36,11 @@ namespace Holygrail
                 mInvincibleToggle.onValueChanged.AddListener(SetInvincible);
                 mDamage999Toggle.onValueChanged.AddListener(SetDamage999);
             }
+            if (mPlayerCombat != null && mInvisibleToggle != null)
+            {
+                mInvisibleToggle.SetIsOnWithoutNotify(mPlayerCombat.DebugInvisible);
+                mInvisibleToggle.onValueChanged.AddListener(SetInvisible);
+            }
             SetOpen(IsOpen);
         }
 
@@ -48,9 +54,11 @@ namespace Holygrail
             }
             if (mInvincibleToggle != null) mInvincibleToggle.onValueChanged.RemoveListener(SetInvincible);
             if (mDamage999Toggle != null) mDamage999Toggle.onValueChanged.RemoveListener(SetDamage999);
+            if (mInvisibleToggle != null) mInvisibleToggle.onValueChanged.RemoveListener(SetInvisible);
         }
 
         private void SetInvincible(bool value) => mPlayerCombat.DebugInvincible = value;
+        private void SetInvisible(bool value) => mPlayerCombat.SetDebugInvisible(value);
         private void SetDamage999(bool value) => mPlayerCombat.DebugDamage999 = value;
 
         private void Update()

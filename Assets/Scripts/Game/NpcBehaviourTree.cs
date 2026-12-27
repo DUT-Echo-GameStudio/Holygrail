@@ -87,7 +87,7 @@ namespace Holygrail
             mRepath = 0f;
             Prepare(Body.position, Body.position, 1f);
             mLastSeen = player.transform.position;
-            mMemory = 1.1f;
+            mMemory = 2.5f;
         }
 
         private void Prepare(Vector3 center, Vector3 start, float turn)
@@ -112,9 +112,10 @@ namespace Holygrail
             {
                 return;
             }
-            if (mPlayerTarget != null && mPlayerTarget.Health <= 0)
+            if (mPlayerTarget != null && (mPlayerTarget.Health <= 0 || mPlayerTarget.DebugInvisible))
             {
-                EndBranch();
+                if (mBranch != null) EndBranch();
+                mMemory = 0f;
                 return;
             }
 
@@ -132,13 +133,13 @@ namespace Holygrail
             if (mVisible)
             {
                 mLastSeen = target;
-                mMemory = 1.1f;
+                mMemory = mPlayerTarget != null ? 2.5f : 1.1f;
             }
             // 近处的脚步可以在楼梯拐角丢失视线时继续提供追击方向。
             if (mPlayerTarget != null && distance < 10f)
             {
                 mLastSeen = target;
-                mMemory = 1.1f;
+                mMemory = 2.5f;
             }
 
             bool threatened = mVisible && distance < 2.5f && mOpponent != null && mOpponent.IsWindingUp;
@@ -318,7 +319,7 @@ namespace Holygrail
                         {
                             if (mPlayerTarget != null)
                             {
-                                mPlayerTarget.ReceiveHit(12f);
+                                mPlayerTarget.ReceiveHit(12f, Body.position);
                             }
                             else
                             {
@@ -453,6 +454,8 @@ namespace Holygrail
                 mRun = default;
             }
         }
+
+        internal void CancelAction() => EndBranch();
 
         private void EndBranch()
         {

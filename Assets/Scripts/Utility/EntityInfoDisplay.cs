@@ -10,6 +10,17 @@ namespace Holygrail
     [DisallowMultipleComponent]
     public sealed class EntityInfoDisplay : MonoBehaviour
     {
+        private static bool sVisible = true;
+        private static int sLastToggleFrame = -1;
+        internal static bool Visible => sVisible && (Application.isEditor || Debug.isDebugBuild);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetVisibility()
+        {
+            sVisible = true;
+            sLastToggleFrame = -1;
+        }
+
         private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
         [Serializable]
@@ -135,6 +146,7 @@ namespace Holygrail
                 mText.richText = false;
             }
             ApplyMaterial();
+            mText.gameObject.SetActive(Visible);
             mNextRefresh = 0f;
         }
 
@@ -160,19 +172,18 @@ namespace Holygrail
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F2))
-            {
-                ToggleDisplay();
-            }
+            if (sLastToggleFrame == Time.frameCount || !Input.GetKeyDown(KeyCode.F2)) return;
+            sLastToggleFrame = Time.frameCount;
+            ToggleDisplay();
         }
 
-        internal void ToggleDisplay()
-        {
-            if (mText != null) mText.gameObject.SetActive(!mText.gameObject.activeSelf);
-        }
+        internal static void ToggleDisplay() => sVisible = !sVisible;
 
         private void LateUpdate()
         {
+            if (mText.gameObject.activeSelf != Visible) mText.gameObject.SetActive(Visible);
+            if (!Visible) return;
+
             float baseHeight = EntityRoot.position.y;
             float top = float.NegativeInfinity;
             foreach (var collider in mParentColliders)

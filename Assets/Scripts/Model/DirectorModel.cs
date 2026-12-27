@@ -15,7 +15,8 @@ namespace Holygrail
         Recover,
         Guard,
         Strafe,
-        Stagger
+        Stagger,
+        Wander
     }
 
     public enum DirectorTargetKind
