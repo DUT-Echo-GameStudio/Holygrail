@@ -25,7 +25,7 @@ namespace Holygrail
         [Range(0, 1)] public float FootstepAudioVolume = 0.5f;
 
         private PlayerCombat mCombat;
-        private VfxController mVfx;
+        public bool IsGroundMoving { get; private set; }
         private IPlayerModel mPlayerModel;
         private IStoryModel mStoryModel;
 
@@ -57,7 +57,6 @@ namespace Holygrail
             }
 
             mCombat = GetComponent<PlayerCombat>();
-            mVfx = GetComponentInChildren<VfxController>(true);
             mPlayerModel = this.GetModel<IPlayerModel>();
             mStoryModel = this.GetModel<IStoryModel>();
 
@@ -105,7 +104,12 @@ namespace Holygrail
             if (rootMotion && mCombat.UsesSmashLift) mVerticalVelocity = 0f;
             else JumpAndGravity(movementLocked || (mCombat != null && mCombat.JumpLocked));
             Move(movementLocked);
+            Vector3 velocity = Controller.velocity;
+            IsGroundMoving = !movementLocked && mVerticalVelocity <= 0f && Controller.isGrounded &&
+                mSpeed > 0.01f && velocity.x * velocity.x + velocity.z * velocity.z > 0.01f;
         }
+
+        private void OnDisable() => IsGroundMoving = false;
 
         private void OnAnimatorMove()
         {
@@ -259,21 +263,6 @@ namespace Holygrail
 
         private void OnFootstep(AnimationEvent animationEvent)
         {
-            if (animationEvent.animatorClipInfo.weight > 0.5f && Grounded && mVfx != null)
-            {
-                var left = AnimatorComponent.GetBoneTransform(HumanBodyBones.LeftFoot);
-                var right = AnimatorComponent.GetBoneTransform(HumanBodyBones.RightFoot);
-                Vector3 step = transform.position;
-                if (left != null && right != null)
-                {
-                    var foot = left.position.y <= right.position.y ? left : right;
-                    if (Physics.Raycast(foot.position + Vector3.up * 0.35f, Vector3.down, out var ground,
-                            0.75f, GroundLayers, QueryTriggerInteraction.Ignore))
-                        step = ground.point;
-                }
-                mVfx.SetAnimatorTrigger(AnimatorComponent, "FootstepVfx", step);
-            }
-
             if (FootstepAudioClips == null || FootstepAudioClips.Length == 0)
             {
                 return;

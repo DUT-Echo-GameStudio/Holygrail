@@ -106,7 +106,7 @@ namespace Holygrail
             Health = MaxHealth;
             mPlayer = GetComponent<Player>();
             mAnimator = mPlayer.AnimatorComponent;
-            mVfx = GetComponentInChildren<VfxController>(true);
+            mVfx = GetComponentInChildren<VfxController>();
             foreach (var hitbox in GetComponentsInChildren<Hitbox>(true))
             {
                 if (mPunchHitbox == null && hitbox.Role == Hitbox.AttackRole.Punch) mPunchHitbox = hitbox;
@@ -189,11 +189,7 @@ namespace Holygrail
                 if (UsesAttackRootMotion) CaptureSmashTargets();
                 mStrikePending = false;
                 if (UsesAttackRootMotion && mVfx != null)
-                {
-                    Vector3 impact = transform.position + transform.forward * 0.85f;
-                    if (TryFootGround(impact, out var ground)) impact = ground.point;
-                    mVfx.SetAnimatorTrigger(mAnimator, "SmashImpactVfx", impact);
-                }
+                    mVfx.SetAnimatorTrigger(mAnimator, "SmashImpactVfx");
                 LastAttackHit = UsesAttackRootMotion ? ReleaseSmashTargets(true) : Strike();
             }
 

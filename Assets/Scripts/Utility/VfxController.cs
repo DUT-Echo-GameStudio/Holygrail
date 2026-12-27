@@ -73,19 +73,19 @@ namespace Holygrail
             }
         }
 
-        public void SetAnimatorTrigger(Animator animator, string parameter, Vector3? worldPosition = null)
+        public void SetAnimatorTrigger(Animator animator, string parameter)
         {
             animator.SetTrigger(parameter);
-            NotifyAnimatorTrigger(animator, parameter, worldPosition);
+            NotifyAnimatorTrigger(animator, parameter);
         }
 
         // The Animator may consume a Trigger before LateUpdate. Play VFX at the call site.
-        public void NotifyAnimatorTrigger(Animator animator, string parameter, Vector3? worldPosition = null)
+        public void NotifyAnimatorTrigger(Animator animator, string parameter)
         {
             if (!isActiveAndEnabled || animator != mAnimator) return;
             foreach (var binding in mBindings)
                 if (binding.mTrigger == TriggerKind.AnimatorTrigger && binding.mName == parameter)
-                    Play(binding, worldPosition);
+                    Play(binding);
         }
 
         private static bool Compare(double value, Comparison comparison, double threshold)
@@ -130,10 +130,9 @@ namespace Holygrail
             return null;
         }
 
-        private static void Play(Binding binding, Vector3? worldPosition = null)
+        private static void Play(Binding binding)
         {
             if (!binding.mEffect || !binding.mEffect.gameObject.activeInHierarchy) return;
-            if (worldPosition.HasValue) binding.mEffect.transform.position = worldPosition.Value;
             if (binding.mEffect is VisualEffect graph) graph.Play();
             else if (binding.mEffect is ParticleSystem particles) particles.Play();
         }

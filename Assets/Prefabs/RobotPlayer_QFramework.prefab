@@ -4375,12 +4375,12 @@ MonoBehaviour:
     mValue: 1
     mStopWhenUnmatched: 0
   - mEffect: {fileID: 8530000000000000502}
-    mTrigger: 2
-    mName: FootstepVfx
+    mTrigger: 1
+    mName: IsGroundMoving
     mSource: {fileID: 0}
     mComparison: 0
     mValue: 1
-    mStopWhenUnmatched: 0
+    mStopWhenUnmatched: 1
 --- !u!1001 &8530000000000000400
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4446,7 +4446,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4236506809640356392, guid: 629ae7cd5191ab5448a826a6fa4d0923, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0
+      value: 0.2
       objectReference: {fileID: 0}
     - target: {fileID: 4236506809640356392, guid: 629ae7cd5191ab5448a826a6fa4d0923, type: 3}
       propertyPath: m_LocalPosition.z
