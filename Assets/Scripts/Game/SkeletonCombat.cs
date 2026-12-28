@@ -15,7 +15,9 @@ namespace Holygrail
         private readonly Hitbox mAttackHitbox;
         private readonly VfxController mVfx;
         private readonly Collider mPlayerCollider;
-        private readonly Behaviour mSlash;
+        private readonly float mAttackDuration;
+        private readonly float mJumpForce;
+        internal bool Jumping => mMovement.Jumping;
         private readonly float mSpeed;
         private readonly float mHealRate;
         private float mSwingStart;
@@ -29,7 +31,7 @@ namespace Holygrail
         internal bool Swinging { get; private set; }
 
         internal SkeletonCombat(SkeletonMember self, SkeletonSensor sensor, SkeletonMovement movement,
-            PlayerCombat player, Animator animator, Behaviour slash, float speed, float healRate)
+            PlayerCombat player, Animator animator, float attackDuration, float speed, float healRate, float jumpForce)
         {
             mSelf = self;
             mSensor = sensor;
@@ -39,7 +41,8 @@ namespace Holygrail
             mAttackHitbox = animator.GetComponentInChildren<Hitbox>(true);
             mVfx = animator.GetComponentInChildren<VfxController>(true);
             mPlayerCollider = player.GetComponent<CharacterController>();
-            mSlash = slash;
+            mAttackDuration = attackDuration;
+            mJumpForce = jumpForce;
             mSpeed = speed;
             mHealRate = healRate;
         }
@@ -49,6 +52,9 @@ namespace Holygrail
             mSelf.Withdrawing = kind == SkeletonAction.Escort || kind == SkeletonAction.Hide;
             switch (kind)
             {
+                case SkeletonAction.Jump:
+                    return mSensor.JumpTarget.HasValue && mMovement.BeginJump(mSensor.JumpTarget.Value,
+                        mSpeed, mJumpForce, mAnimator);
                 case SkeletonAction.Wander:
                     var point = mSensor.GetPatrolPoint();
                     if (point.HasValue && mMovement.Move(point.Value, mSpeed * 0.6f)) return true;
@@ -128,6 +134,8 @@ namespace Holygrail
         {
             switch (kind)
             {
+                case SkeletonAction.Jump:
+                    return mMovement.TickJump(mSensor.JumpTarget);
                 case SkeletonAction.Wander:
                     if (mMovement.Arrived)
                     {
@@ -189,13 +197,13 @@ namespace Holygrail
                 Swinging = true;
                 mSwingStart = Time.time;
                 mHitChecked = mHit = false;
-                mSelf.ReadyAt = Time.time + mSlash.Duration + 0.56f;
+                mSelf.ReadyAt = Time.time + mAttackDuration + 0.56f;
                 if (goal == SkeletonGoal.Counter) mSensor.CounteredAt = Time.time;
-                mAnimator.SetFloat("AttackSpeed", 0.75f / mSlash.Duration);
+                mAnimator.SetFloat("AttackSpeed", 0.75f / mAttackDuration);
                 mAnimator.SetTrigger("Attack");
                 if (mVfx != null) mVfx.NotifyAnimatorTrigger(mAnimator, "Attack");
             }
-            float phase = (Time.time - mSwingStart) / mSlash.Duration;
+            float phase = (Time.time - mSwingStart) / mAttackDuration;
             if (!mHitChecked && phase >= 0.48f)
             {
                 mHitChecked = true;
@@ -219,6 +227,7 @@ namespace Holygrail
 
         internal void Stop()
         {
+            mMovement.CancelJump();
             Swinging = false;
             mSelf.Withdrawing = false;
             mMovement.Stop();

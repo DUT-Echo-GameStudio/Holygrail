@@ -174,7 +174,9 @@ namespace Holygrail
             }
 
             mPlayerCombat.Restore();
-            var skeleton = Instantiate(mSkeletonPrefab, spawn.position, Quaternion.identity, transform);
+            var facing = Vector3.ProjectOnPlane(mPlayer.position - spawn.position, Vector3.up);
+            var rotation = facing.sqrMagnitude > 0.001f ? Quaternion.LookRotation(facing) : Quaternion.identity;
+            var skeleton = Instantiate(mSkeletonPrefab, spawn.position, rotation, transform);
             skeleton.Spawn(mPlayerCombat, mNavigation != null ? mNavigation.CoverPoints : System.Array.Empty<Vector3>());
         }
 

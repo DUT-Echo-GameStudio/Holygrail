@@ -18,9 +18,11 @@ namespace Holygrail
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
         [SerializeField] private Material mLeaderOutlineMaterial;
-        [SerializeField] private TargetArea mTargetArea;
-        [SerializeField] private Behaviour mChase;
-        [SerializeField] private Behaviour mSlash;
+        [SerializeField] private DetectionArea mDetectionArea;
+        [SerializeField, Min(0.1f)] private float mSpeed = 2.65f;
+        [SerializeField, Min(0.1f)] private float mJumpForce = 8.5f;
+        [SerializeField, Min(0.1f)] private float mAttackRange = 1.85f;
+        [SerializeField, Min(0.01f)] private float mAttackDuration = 0.75f;
         [SerializeField, Min(1)] private float mTurnSpeed = 360;
         [SerializeField, Min(1)] private float mHealPerSecond = 12;
         [SerializeField] private Animator mAnimator;
@@ -53,7 +55,9 @@ namespace Holygrail
         [EntityInfo("血量")] private string DebugHealth => $"{Health:0}/100";
         [EntityInfo("小队")] private string DebugSquad => IsSquadLeader ? $"{SquadId} Leader" : SquadId.ToString();
         [EntityInfo("目标")] private string DebugGoal => Objective.ToString();
-        [EntityInfo("行为")] private string DebugAction => Time.time < mRecoverAt ? "Stagger" : Current?.ToString() ?? "Idle";
+        [EntityInfo("行为")] private string DebugAction => Time.time < mRecoverAt
+            ? "Stagger"
+            : Current?.ToString() ?? (Objective == SkeletonGoal.Idle ? "Idle" : string.Empty);
         [EntityInfo("计划")] private string DebugPlan => mPlanner?.PlanText ?? "";
 
         internal void Spawn(PlayerCombat player, Vector3[] cover)
@@ -65,7 +69,7 @@ namespace Holygrail
             mMovement = new SkeletonMovement(mAgent, mSelf, mSquads);
             foreach (var mesh in GetComponentsInChildren<SkinnedMeshRenderer>())
                 if (mesh.name == "Skeleton_Minion_Eyes") mEyes = mesh;
-            Sensor = new SkeletonSensor(player, mSquads, mSelf, mMovement, cover, mSlash.Range, mTargetArea);
+            Sensor = new SkeletonSensor(player, mSquads, mSelf, mMovement, cover, mAttackRange, mDetectionArea);
             StartCoroutine(FinishSpawn());
         }
 
@@ -75,7 +79,7 @@ namespace Holygrail
             while (mAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash != IdleState) yield return null;
             if (mPlayer == null) yield break;
             Sensor.FinishSpawn();
-            mCombat = new SkeletonCombat(mSelf, Sensor, mMovement, mPlayer, mAnimator, mSlash, mChase.Speed, mHealPerSecond);
+            mCombat = new SkeletonCombat(mSelf, Sensor, mMovement, mPlayer, mAnimator, mAttackDuration, mSpeed, mHealPerSecond, mJumpForce);
             mPlanner = new SkeletonPlanner(mCombat, Global.Interface.GetSystem<DirectorSystem>(), $"skeleton:{GetInstanceID()}");
         }
 
@@ -103,7 +107,7 @@ namespace Holygrail
         private void Update()
         {
             if (mSmashHeld || mSelf == null || Health <= 0) return;
-            mTargetArea.Extended = IsSquadLeader;
+            mDetectionArea.Extended = IsSquadLeader;
             if (mOrange != IsSquadLeader && mEyes != null)
             {
                 mOrange = IsSquadLeader;
@@ -116,7 +120,7 @@ namespace Holygrail
             mSelf.Position = transform.position;
             if (mPlayer == null || mPlayer.Health <= 0)
             {
-                mPlanner.Cancel();
+                mPlanner.Cancel(clearObjective: true);
                 mAnimator.SetBool(Moving, false);
                 return;
             }
@@ -124,10 +128,16 @@ namespace Holygrail
             Sensor.Observe();
             if (Time.time < mRecoverAt) return;
             mPlanner.Tick(Sensor, Sensor.ChooseGoal());
+            if (mCombat.Jumping)
+            {
+                mMovement.FaceDuringJump(Sensor.PlayerPos, mTurnSpeed);
+                return;
+            }
             if (Current == SkeletonAction.Wander && Sensor.TargetPos.HasValue)
                 mMovement.Face(Sensor.TargetPos.Value, true, mTurnSpeed);
             else if (Sensor.PlayerPos.HasValue)
                 mMovement.Face(Sensor.PlayerPos.Value, Current == SkeletonAction.Search || Current == SkeletonAction.Chase ||
+                    Current == SkeletonAction.Jump ||
                     Current == SkeletonAction.Escort && Sensor.Distance > 3f, mTurnSpeed);
             mAnimator.SetBool(Moving, mSelf.Reservation.HasValue && delta.sqrMagnitude > 0.000001f);
             if (Objective == SkeletonGoal.Recover && !Sensor.CoveragePos.HasValue && Sensor.Distance >= 6f)
@@ -252,7 +262,7 @@ namespace Holygrail
             ShowLeaderOutline(false);
             mPlanner?.Dispose();
             mPlanner = null;
-            Sensor?.ClearMemory();
+            Sensor?.Dispose();
             mSquads?.Leave(mSelf);
         }
 

@@ -174,6 +174,10 @@ PrefabInstance:
         type: 3}
       insertIndex: -1
       addedObject: {fileID: 4419967032605056799}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: f1e5be3630db6a74b936f270b3b36872,
+        type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4419967032605056800}
   m_SourcePrefab: {fileID: 100100000, guid: f1e5be3630db6a74b936f270b3b36872, type: 3}
 --- !u!4 &6309291838265373657 stripped
 Transform:
@@ -263,12 +267,15 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1f1270dcfb22f6643aa936061c55d38b, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
-  mLeaderOutlineMaterial: {fileID: 2100000, guid: c96f6e410d7447a688453908b7d6ce04, type: 2}
-  mTargetArea: {fileID: 4419967032605056799}
-  mChase: {fileID: 11400000, guid: 0852b6fd9d9f15e4bac5650a326a38cc, type: 2}
-  mSlash: {fileID: 11400000, guid: 7a3c9eb2f47aef2458d6f56777dcf10f, type: 2}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  mLeaderOutlineMaterial: {fileID: 2100000, guid: c96f6e410d7447a688453908b7d6ce04,
+    type: 2}
+  mDetectionArea: {fileID: 4419967032605056799}
+  mSpeed: 2.65
+  mJumpForce: 8.5
+  mAttackRange: 1.85
+  mAttackDuration: 0.75
   mTurnSpeed: 360
   mHealPerSecond: 1
   mAnimator: {fileID: 2098590961974706117}
@@ -284,10 +291,33 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 85bbf21bcab543b0a135fcb58e4f116e, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   mRadius: 32
+  mVerticalViewAngle: 60
+  mViewAngle: 120
   mExtendedRadius: 48
+--- !u!135 &4419967032605056800
+SphereCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6684691854805723491}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Radius: 32
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!4 &7165686881971348534 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -5515783359193845756, guid: f1e5be3630db6a74b936f270b3b36872,

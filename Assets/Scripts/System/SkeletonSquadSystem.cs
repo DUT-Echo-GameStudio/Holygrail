@@ -16,10 +16,19 @@ namespace Holygrail
         public Vector3 Sighting;
         public float SeenAt = float.NegativeInfinity;
         public float ReadyAt;
+
+        internal bool SharesSquadWith(SkeletonMember other) =>
+            this == other || SquadId != 0 && SquadId == other.SquadId;
     }
 
     internal sealed class SkeletonSquadSystem : AbstractSystem
     {
+        private const int MinSquadSize = 3;
+        private const int MaxSquadSize = 5;
+        private readonly List<SkeletonMember> mPending = new List<SkeletonMember>(MinSquadSize);
+        private int mLastSquadId;
+        private int mRecruitingSquadId;
+        private int mRecruitingCount;
         private readonly List<SkeletonMember> mMembers = new List<SkeletonMember>();
         internal IReadOnlyList<SkeletonMember> Members => mMembers;
 
@@ -29,35 +38,42 @@ namespace Holygrail
         {
             var member = new SkeletonMember { Position = position };
             mMembers.Add(member);
-            Regroup();
+            if (mRecruitingSquadId != 0)
+            {
+                AssignToRecruitingSquad(member);
+                return member;
+            }
+
+            mPending.Add(member);
+            if (mPending.Count == MinSquadSize)
+            {
+                mRecruitingSquadId = ++mLastSquadId;
+                mPending[0].IsLeader = true;
+                foreach (var pending in mPending) AssignToRecruitingSquad(pending);
+                mPending.Clear();
+            }
             return member;
         }
 
         internal void Leave(SkeletonMember member)
         {
-            if (mMembers.Remove(member)) Regroup();
+            if (!mMembers.Remove(member)) return;
+            if (member.SquadId == 0)
+            {
+                mPending.Remove(member);
+                return;
+            }
+
+            if (member.SquadId == mRecruitingSquadId && --mRecruitingCount == 0)
+                mRecruitingSquadId = 0;
         }
 
-        private void Regroup()
+        private void AssignToRecruitingSquad(SkeletonMember member)
         {
-            // 按加入顺序均分，六人时拆成两队，尽量保留原队长。
-            int count = mMembers.Count;
-            int teams = (count + 4) / 5;
-            int start = 0;
-            for (int team = 1; team <= teams; team++)
-            {
-                int end = start + count / teams + (team <= count % teams ? 1 : 0);
-                SkeletonMember leader = null;
-                for (int i = start; i < end; i++)
-                {
-                    var member = mMembers[i];
-                    if (member.IsLeader && leader == null) leader = member;
-                    member.SquadId = team;
-                    member.IsLeader = false;
-                }
-                if (end - start >= 3) (leader ?? mMembers[start]).IsLeader = true;
-                start = end;
-            }
+            member.SquadId = mRecruitingSquadId;
+            if (++mRecruitingCount < MaxSquadSize) return;
+            mRecruitingSquadId = 0;
+            mRecruitingCount = 0;
         }
 
         internal bool Available(SkeletonMember self, Vector3 point)

@@ -504,6 +504,15 @@ AnimatorStateMachine:
   m_Name: Base Layer
   m_ChildStates:
   - serializedVersion: 1
+    m_State: {fileID: 7610045000000000102}
+    m_Position: {x: 800, y: 280, z: 0}
+  - serializedVersion: 1
+    m_State: {fileID: 7610045000000000101}
+    m_Position: {x: 800, y: 190, z: 0}
+  - serializedVersion: 1
+    m_State: {fileID: 7610045000000000100}
+    m_Position: {x: 800, y: 100, z: 0}
+  - serializedVersion: 1
     m_State: {fileID: -7331134363741801629}
     m_Position: {x: 290, y: -40, z: 0}
   - serializedVersion: 1
@@ -587,3 +596,48 @@ AnimatorState:
   m_MirrorParameter: 
   m_CycleOffsetParameter: 
   m_TimeParameter: 
+--- !u!1102 &7610045000000000100
+AnimatorState:
+  serializedVersion: 6
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Jump_Start
+  m_Speed: 2
+  m_CycleOffset: 0
+  m_Transitions: []
+  m_StateMachineBehaviours: []
+  m_IKOnFeet: 0
+  m_WriteDefaultValues: 1
+  m_Motion: {fileID: -6402709644054655732, guid: 2095516acd2688944ac74b8f9c5181a1, type: 3}
+--- !u!1102 &7610045000000000101
+AnimatorState:
+  serializedVersion: 6
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Jump_Idle
+  m_Speed: 1
+  m_CycleOffset: 0
+  m_Transitions: []
+  m_StateMachineBehaviours: []
+  m_IKOnFeet: 0
+  m_WriteDefaultValues: 1
+  m_Motion: {fileID: 5069180758234724613, guid: 2095516acd2688944ac74b8f9c5181a1, type: 3}
+--- !u!1102 &7610045000000000102
+AnimatorState:
+  serializedVersion: 6
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Jump_Land
+  m_Speed: 2
+  m_CycleOffset: 0
+  m_Transitions: []
+  m_StateMachineBehaviours: []
+  m_IKOnFeet: 0
+  m_WriteDefaultValues: 1
+  m_Motion: {fileID: 3282281275607961068, guid: 2095516acd2688944ac74b8f9c5181a1, type: 3}

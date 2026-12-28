@@ -304,7 +304,7 @@ namespace Holygrail
             var enemy = FindObjectOfType<SkeletonEnemy>();
             yield return ExpectTactic(() => enemy.Current == SkeletonAction.Chase, 5, "初次目击并追击");
             if (mFailed) yield break;
-            var area = enemy.GetComponent<TargetArea>();
+            var area = enemy.GetComponent<DetectionArea>();
             Check(area.Contains(enemy.transform.position + Vector3.right * (area.Radius - 0.1f)) &&
                 !area.Contains(enemy.transform.position + Vector3.right * (area.Radius + 0.1f)), "索敌半径边界");
             var trail = enemy.Sensor.TargetPrevPosList;
@@ -406,8 +406,8 @@ namespace Holygrail
             leader.ReceiveHit(Vector3.zero, 1000);
             Check(!HasLeaderOutline(leader), "Dead leader loses outline immediately");
             yield return null;
-            var replacement = Array.Find(mates, unit => unit.IsSquadLeader);
-            Check(replacement != null && HasLeaderOutline(replacement), "Replacement leader gains outline");
+            Check(Array.TrueForAll(mates, unit => !unit.IsSquadLeader && !HasLeaderOutline(unit)),
+                "The squad does not replace its dead leader");
         }
 
         private static bool HasLeaderOutline(SkeletonEnemy enemy)
@@ -482,7 +482,9 @@ namespace Holygrail
             Check(color.r > color.g && color.g > color.b, "队长眼部为橙色");
             yield return ExpectTactic(() => leader.Current == SkeletonAction.Escort, 2, "队长拉开距离");
             yield return ExpectTactic(() => mates[0].Objective == SkeletonGoal.Protect, 2, "无法速杀时掩护撤退");
-            yield return ExpectTactic(() => leader.Sensor.Distance >= 5 && leader.Current == null, 5, "队长在远处观察");
+            yield return ExpectTactic(() => leader.Sensor.Distance >= 5f &&
+                leader.Sensor.PlayerPos.HasValue && leader.Objective != SkeletonGoal.Idle,
+                5, "队长拉开距离后仍保持战术目标");
             yield return new WaitForSeconds(1);
             foreach (var mate in mates) Log($"队员 {mate.transform.position} {mate.Current} -> {mate.Sensor.TargetPos}");
             Check(Vector3.Distance(mates[0].transform.position, mates[1].transform.position) > 0.9f &&
@@ -499,19 +501,36 @@ namespace Holygrail
             yield return ExpectTactic(() => mates[1].Objective == SkeletonGoal.Protect, 2, "低血量也救濒死队长");
             Check(mates[1].Current == SkeletonAction.Chase || mates[1].Current == SkeletonAction.Attack,
                 "救队长时执行拦截或攻击");
+            int originalSquad = leader.SquadId;
             leader.ReceiveHit(Vector3.zero, 1000);
-            Check(Array.FindAll(mates, unit => unit.IsSquadLeader).Length == 1, "队长死亡后三人重新选举");
+            Check(Array.TrueForAll(mates, unit => !unit.IsSquadLeader && unit.SquadId == originalSquad),
+                "Squad keeps its identity after the leader dies");
             for (int i = 0; i < 3; i++) director.SpawnSkeleton();
             yield return null;
             var members = Global.Interface.GetSystem<SkeletonSquadSystem>().Members;
+            int originalMembers = 0;
+            int unassigned = 0;
             int leaders = 0;
-            int firstTeam = 0;
             foreach (var member in members)
             {
+                if (member.SquadId == originalSquad) originalMembers++;
+                if (member.SquadId == 0) unassigned++;
                 if (member.IsLeader) leaders++;
-                if (member.SquadId == 1) firstTeam++;
             }
-            Check(members.Count == 6 && leaders == 2 && firstTeam == 3, "六人分两队");
+            Check(members.Count == 6 && originalMembers == 5 && unassigned == 1 && leaders == 0,
+                "Reinforcements fill the existing squad without replacing its leader");
+            director.SpawnSkeleton();
+            director.SpawnSkeleton();
+            yield return null;
+            int newMembers = 0;
+            leaders = 0;
+            foreach (var member in members)
+            {
+                if (member.SquadId != originalSquad && member.SquadId != 0) newMembers++;
+                if (member.IsLeader && member.SquadId != originalSquad) leaders++;
+            }
+            Check(members.Count == 8 && newMembers == 3 && leaders == 1,
+                "Three unassigned skeletons form a new squad with one leader");
             foreach (var unit in FindObjectsOfType<SkeletonEnemy>()) unit.Despawn();
             yield return null;
             Check(members.Count == 0, "清理后释放队员和预约点");

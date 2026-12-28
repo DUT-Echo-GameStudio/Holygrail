@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Holygrail
 {
     internal enum SkeletonGoal { Idle, Engage, Finish, Reposition, Recover, KeepDistance, Support, Protect, Counter, Search, Patrol }
-    internal enum SkeletonAction { Chase, Attack, Kill, Flank, Escort, Hide, Search, Wander }
+    internal enum SkeletonAction { Chase, Attack, Kill, Flank, Escort, Hide, Search, Wander, Jump }
 
     internal sealed class SkeletonSensor
     {
@@ -20,10 +20,10 @@ namespace Holygrail
         private readonly SkeletonMovement mMovement;
         private readonly Vector3[] mCover;
         private readonly float mRange;
-        private readonly TargetArea mArea;
+        private readonly DetectionArea mArea;
         private Vector3 mSampleOrigin;
         public List<Transform> TargetPrevPosList { get; } = new List<Transform>(3);
-        private bool Lost => Time.time - mLastSeen > 0.1f;
+        private bool Lost => Time.time - mLastSeen > 0.45f;
         private float mNextCoverCheck;
         private float mLastSeen = float.NegativeInfinity;
         private bool mRecovering;
@@ -46,10 +46,11 @@ namespace Holygrail
         internal bool InRange { get; private set; }
         internal float Distance { get; private set; }
         internal bool AtCover => CoveragePos.HasValue && (mSelf.Position - CoveragePos.Value).sqrMagnitude < 0.16f;
+        internal Vector3? JumpTarget { get; private set; }
         internal bool CanSee { get; private set; }
 
         internal SkeletonSensor(PlayerCombat player, SkeletonSquadSystem squads, SkeletonMember self,
-            SkeletonMovement movement, Vector3[] cover, float range, TargetArea area)
+            SkeletonMovement movement, Vector3[] cover, float range, DetectionArea area)
         {
             mPlayer = player;
             mSelf = self;
@@ -58,8 +59,23 @@ namespace Holygrail
             mCover = cover;
             mRange = range;
             mArea = area;
+            mArea.TargetDetected += OnTargetDetected;
             mHome = mPatrolCenter = self.Position;
             mPatrolAt = float.PositiveInfinity;
+        }
+
+        private void OnTargetDetected(Transform target)
+        {
+            if (target != mPlayer.transform) return;
+            CanSee = true;
+            mSelf.Sighting = target.position;
+            mSelf.SeenAt = Time.time;
+        }
+
+        internal void Dispose()
+        {
+            mArea.TargetDetected -= OnTargetDetected;
+            ClearMemory();
         }
 
         internal static bool Visible(Vector3 from, Vector3 to)
@@ -157,14 +173,10 @@ namespace Holygrail
 
             var player = mPlayer.transform.position;
             var delta = player - mSelf.Position;
-            CanSee = mArea.Contains(player) && Visible(mSelf.Position, player);
+            CanSee = false;
+            mArea.Scan(mPlayer.transform);
             InRange = CanSee && Mathf.Abs(delta.y) <= 0.85f &&
                 Vector3.ProjectOnPlane(delta, Vector3.up).magnitude <= mRange;
-            if (CanSee)
-            {
-                mSelf.Sighting = player;
-                mSelf.SeenAt = Time.time;
-            }
 
             SquadLeaderPos = SquadMatePos = null;
             SquadLeaderHealth = TeamMateHealth = null;
@@ -174,7 +186,7 @@ namespace Holygrail
             {
                 if (member != mSelf && (mSelf.Position - member.Position).sqrMagnitude < 0.95f)
                     Crowded = true;
-                if (member.SquadId != mSelf.SquadId) continue;
+                if (!mSelf.SharesSquadWith(member)) continue;
                 if (member.SeenAt > mLastSeen)
                 {
                     mPatrolPoint = null;
@@ -189,7 +201,7 @@ namespace Holygrail
             Distance = Vector3.Distance(mSelf.Position, known);
             foreach (var member in mSquads.Members)
             {
-                if (member.SquadId != mSelf.SquadId) continue;
+                if (!mSelf.SharesSquadWith(member)) continue;
                 float distance = Vector3.Distance(known, member.Position);
                 bool threatened = distance < 3f || Time.time - member.LastHit < 2.5f;
                 if (distance < 5f && Visible(member.Position, known))
@@ -241,16 +253,37 @@ namespace Holygrail
         internal SkeletonGoal ChooseGoal()
         {
             if (mPlayer.Health <= 0f) return SkeletonGoal.Idle;
+            JumpTarget = null;
             if (!PlayerPos.HasValue)
+            {
+                if (mMovement.OnObstacle)
+                {
+                    JumpTarget = mMovement.ReturnPoint;
+                    return SkeletonGoal.Patrol;
+                }
                 return Time.time >= mPatrolAt ? SkeletonGoal.Patrol : SkeletonGoal.Idle;
+            }
+
             if (SelfHealth >= 75f) mRecovering = false;
             if (SelfHealth <= (mSelf.IsLeader ? 45f : 30f)) mRecovering = true;
 
+            var target = PlayerPos.Value;
+            if (mMovement.OnObstacle)
+            {
+                if (Lost || mRecovering || !InRange && Distance > 2.5f ||
+                    target.y < mSelf.Position.y - 0.65f)
+                    JumpTarget = mMovement.ReturnPoint;
+            }
+            else if (!InRange && !mRecovering && Time.time - mLastSeen < 1.5f && mMovement.NeedsJump(target))
+            {
+                JumpTarget = target;
+            }
+
             if (Lost) return mRecovering ? SkeletonGoal.Recover : SkeletonGoal.Search;
             bool lethal = PlayerHealth <= SkeletonCombat.Damage;
-            if (mLeaderThreatened && SquadLeaderHealth <= 25f && !(lethal && InRange))
-                return SkeletonGoal.Protect;
             if (lethal) return SkeletonGoal.Finish;
+            if (mLeaderThreatened && SquadLeaderHealth <= 25f)
+                return SkeletonGoal.Protect;
             if (mLeaderThreatened) return mQuickKill ? SkeletonGoal.Engage : SkeletonGoal.Protect;
             if (mFriendThreatened && TeamMateHealth <= 25f && SelfHealth >= 50f)
                 return SkeletonGoal.Support;
@@ -261,8 +294,8 @@ namespace Holygrail
                 Time.time - CounteredAt > 1.6f && (mSelf.Withdrawing || Time.time - mSelf.LastHit > 1f))
                 return SkeletonGoal.Counter;
             if (mRecovering) return SkeletonGoal.Recover;
+            if (JumpTarget.HasValue) return SkeletonGoal.Engage;
             if (mSelf.IsLeader && Distance < (mSelf.Withdrawing ? 7f : 5f)) return SkeletonGoal.KeepDistance;
-            if (mSelf.IsLeader && Distance <= 8f && CanSee) return SkeletonGoal.Idle;
             if (Time.time - FlankedAt > 1.5f && (Crowded || mSelf.LastHit > FlankedAt && Time.time - mSelf.LastHit < 2f))
                 return SkeletonGoal.Reposition;
             return SkeletonGoal.Engage;

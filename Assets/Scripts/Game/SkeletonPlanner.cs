@@ -35,6 +35,7 @@ namespace Holygrail
             {
                 new ActionStep(this, SkeletonAction.Wander, DirectorBehavior.Wander, "patrolPoint", "patrolled"),
                 new ActionStep(this, SkeletonAction.Search, DirectorBehavior.Hunt, "trail", "searched"),
+                new ActionStep(this, SkeletonAction.Jump, DirectorBehavior.Hunt, "jumpTarget", "routeOpen"),
                 new ActionStep(this, SkeletonAction.Chase, DirectorBehavior.Hunt, "known", "near"),
                 new ActionStep(this, SkeletonAction.Attack, DirectorBehavior.Attack, "near", "hit"),
                 new ActionStep(this, SkeletonAction.Kill, DirectorBehavior.Attack, "near", "dead"),
@@ -46,7 +47,8 @@ namespace Holygrail
 
         private void Plan(SkeletonSensor sensor)
         {
-            bool hasPatrolPoint = Objective == SkeletonGoal.Patrol && sensor.GetPatrolPoint().HasValue;
+            bool hasPatrolPoint = Objective == SkeletonGoal.Patrol &&
+                (sensor.JumpTarget.HasValue || sensor.GetPatrolPoint().HasValue);
             if (Objective == SkeletonGoal.Patrol && !hasPatrolPoint)
             {
                 mRetry = UnityEngine.Time.time + 0.4f;
@@ -57,7 +59,9 @@ namespace Holygrail
             mWorld.Set("patrolPoint", hasPatrolPoint);
             mWorld.Set("trail", sensor.TargetPrevPosList.Count > 0);
             mWorld.Set("known", sensor.PlayerPos.HasValue);
-            mWorld.Set("near", sensor.InRange);
+            mWorld.Set("jumpTarget", sensor.JumpTarget.HasValue);
+            mWorld.Set("routeOpen", !sensor.JumpTarget.HasValue);
+            mWorld.Set("near", sensor.InRange && !sensor.JumpTarget.HasValue);
             mWorld.Set("safe", sensor.AtCover);
             mWorld.Set("wounded", sensor.PlayerHealth <= SkeletonCombat.Damage);
             mWorld.Set("cover", sensor.CoveragePos.HasValue);
@@ -65,7 +69,7 @@ namespace Holygrail
             {
                 SkeletonGoal.Patrol => "patrolled",
                 SkeletonGoal.Search => "searched",
-                SkeletonGoal.Recover => sensor.CoveragePos.HasValue ? "healed" : "safe",
+                SkeletonGoal.Recover => sensor.CoveragePos.HasValue && !sensor.JumpTarget.HasValue ? "healed" : "safe",
                 SkeletonGoal.KeepDistance => "safe",
                 SkeletonGoal.Reposition => "flanked",
                 SkeletonGoal.Finish => "dead",
@@ -87,13 +91,19 @@ namespace Holygrail
 
         internal void Tick(SkeletonSensor sensor, SkeletonGoal desired)
         {
-            if (Objective != desired && !mCombat.Swinging)
+            bool keepJump = Current == SkeletonAction.Jump && sensor.JumpTarget.HasValue &&
+                (desired == SkeletonGoal.Engage || desired == SkeletonGoal.Finish);
+            if (!keepJump && Objective != desired && !mCombat.Swinging && !mCombat.Jumping)
             {
                 Cancel();
                 Objective = desired;
                 mRetry = 0;
             }
             if (Objective == SkeletonGoal.Idle || UnityEngine.Time.time < mRetry) return;
+            if (sensor.JumpTarget.HasValue && mActive?.Kind is SkeletonAction.Chase or SkeletonAction.Search
+                && !mCombat.Swinging)
+                Cancel();
+
             if (mActive == null)
             {
                 if (mGoal.GetPlan().Count == 0) Plan(sensor);
@@ -107,6 +117,8 @@ namespace Holygrail
 
         private void Complete(IReGoapAction<string, bool> step)
         {
+            if (step is ActionStep action && action.Kind == SkeletonAction.Jump)
+                mGoal.GetPlan().Clear();
             step.Exit(mGoal.GetPlan().Count == 0 ? null : mGoal.GetPlan().Peek().Action);
             mActive = null;
             if (mGoal.GetPlan().Count == 0) PlanText = "";
@@ -121,13 +133,13 @@ namespace Holygrail
             mRetry = UnityEngine.Time.time + 0.2f;
         }
 
-        internal void Cancel()
+        internal void Cancel(bool clearObjective = false)
         {
             mActive?.Exit(null);
             mActive = null;
             mGoal.GetPlan().Clear();
             PlanText = "";
-            Objective = SkeletonGoal.Idle;
+            if (clearObjective) Objective = SkeletonGoal.Idle;
         }
 
         public IReGoapMemory<string, bool> GetMemory() => this;
@@ -189,6 +201,7 @@ namespace Holygrail
                     behavior != DirectorBehavior.Wander)
                     Target = new DirectorTarget(DirectorTargetKind.Actor, "player");
                 mPreconditions.Set(precondition, true);
+                if (kind != SkeletonAction.Jump) mPreconditions.Set("routeOpen", true);
                 if (kind == SkeletonAction.Kill) mPreconditions.Set("wounded", true);
                 if (kind == SkeletonAction.Hide) mPreconditions.Set("cover", true);
                 mEffects.Set(effect, true);
@@ -226,7 +239,7 @@ namespace Holygrail
                 ReGoapState<string, bool> settings, ReGoapState<string, bool> goal) { }
             public string GetName() => Kind.ToString();
             public bool IsActive() => mDone != null;
-            public bool IsInterruptable() => !mOwner.mCombat.Swinging;
+            public bool IsInterruptable() => !mOwner.mCombat.Swinging && !mOwner.mCombat.Jumping;
             public void AskForInterruption() => mFail?.Invoke(this);
             public ReGoapState<string, bool> GetPreconditions(GoapActionStackData<string, bool> data) => mPreconditions;
             public ReGoapState<string, bool> GetEffects(GoapActionStackData<string, bool> data) => mEffects;
