@@ -24,6 +24,12 @@ namespace Holygrail
         public AudioClip[] FootstepAudioClips;
         [Range(0, 1)] public float FootstepAudioVolume = 0.5f;
 
+        [SerializeField] private Transform mRondineModel;
+        [SerializeField] private Avatar mRondineAvatar;
+        [SerializeField] private Transform mRobotModel;
+        [SerializeField] private SkinnedMeshRenderer mRobotRenderer;
+        [SerializeField] private Avatar mRobotAvatar;
+
         private PlayerCombat mCombat;
         public bool IsGroundMoving { get; private set; }
         private IPlayerModel mPlayerModel;
@@ -55,6 +61,8 @@ namespace Holygrail
                 enabled = false;
                 return;
             }
+
+            if (mRobotRenderer != null) mRobotRenderer.enabled = AnimatorComponent.avatar == mRobotAvatar;
 
             mCombat = GetComponent<PlayerCombat>();
             mPlayerModel = this.GetModel<IPlayerModel>();
@@ -100,6 +108,9 @@ namespace Holygrail
             }
 
             GroundedCheck();
+            if (!dialogueActive && Cursor.lockState == CursorLockMode.Locked && Input.GetKeyDown(KeyCode.Q))
+                TrySwitchCharacter();
+
             bool rootMotion = mCombat != null && mCombat.UsesAttackRootMotion;
             if (rootMotion && mCombat.UsesSmashLift) mVerticalVelocity = 0f;
             else JumpAndGravity(movementLocked || (mCombat != null && mCombat.JumpLocked));
@@ -107,6 +118,34 @@ namespace Holygrail
             Vector3 velocity = Controller.velocity;
             IsGroundMoving = !movementLocked && mVerticalVelocity <= 0f && Controller.isGrounded &&
                 mSpeed > 0.01f && velocity.x * velocity.x + velocity.z * velocity.z > 0.01f;
+        }
+
+        internal bool TrySwitchCharacter()
+        {
+            if (!Grounded || mVerticalVelocity > 0f || mStoryModel.IsDialogueActive.Value ||
+                mCombat != null && !mCombat.CanSwitchCharacter ||
+                !mRondineModel || !mRobotModel || !mRondineAvatar || !mRobotAvatar)
+                return false;
+
+            bool useRobot = AnimatorComponent.avatar == mRondineAvatar;
+            var nextAvatar = useRobot ? mRobotAvatar : mRondineAvatar;
+            if (!nextAvatar.isValid || !nextAvatar.isHuman) return false;
+
+            var state = AnimatorComponent.GetCurrentAnimatorStateInfo(0);
+            mRondineModel.gameObject.SetActive(!useRobot);
+            mRobotModel.gameObject.SetActive(useRobot);
+            if (mRobotRenderer != null) mRobotRenderer.enabled = useRobot;
+            AnimatorComponent.avatar = nextAvatar;
+            AnimatorComponent.Rebind();
+            AnimatorComponent.SetFloat(mAnimIdSpeed, mAnimationBlend);
+            AnimatorComponent.SetFloat(mAnimIdMotionSpeed, Mathf.Max(mPlayerModel.MoveInput.Value.magnitude, 0.01f));
+            AnimatorComponent.SetBool(mAnimIdGrounded, true);
+            AnimatorComponent.SetLayerWeight(1, 0f);
+            int locomotion = Animator.StringToHash("Base Layer.Idle Walk Run Blend");
+            AnimatorComponent.Play(locomotion, 0, state.fullPathHash == locomotion ? state.normalizedTime : 0f);
+            AnimatorComponent.Update(0f);
+            mCombat?.RefreshAvatarBones();
+            return true;
         }
 
         private void OnDisable() => IsGroundMoving = false;

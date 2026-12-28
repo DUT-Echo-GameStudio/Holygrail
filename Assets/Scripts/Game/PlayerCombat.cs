@@ -67,6 +67,7 @@ namespace Holygrail
         internal bool Punching => mCombo > 0 && mCombo < Attacks.Length && mState != 0;
         internal bool UsesPunchRotation => Punching && !mWalkingPunch;
         internal bool AttackReady => mState == 0 && Health > 0 && (!IsHitReaction || IsBlocking);
+        internal bool CanSwitchCharacter => AttackReady && !IsBlocking && !ComboOpen;
         internal bool UsesAttackRootMotion => mState == Attacks[2];
         internal bool UsesSmashLift
         {
@@ -112,6 +113,11 @@ namespace Holygrail
                 if (mPunchHitbox == null && hitbox.Role == Hitbox.AttackRole.Punch) mPunchHitbox = hitbox;
                 if (mSmashHitbox == null && hitbox.Role == Hitbox.AttackRole.Smash) mSmashHitbox = hitbox;
             }
+            RefreshAvatarBones();
+        }
+
+        internal void RefreshAvatarBones()
+        {
             CacheFoot(0, HumanBodyBones.LeftFoot, HumanBodyBones.LeftLowerLeg);
             CacheFoot(1, HumanBodyBones.RightFoot, HumanBodyBones.RightLowerLeg);
         }
