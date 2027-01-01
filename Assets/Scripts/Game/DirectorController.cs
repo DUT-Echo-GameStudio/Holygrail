@@ -32,6 +32,7 @@ namespace Holygrail
         internal string CombatDrillBlockedReason =>
             mStory == null ? "正在初始化" :
             mStory.IsDialogueActive.Value ? "请先结束当前对话" :
+            mOrangeTree == null || mTealTree == null ? "此场景没有对练角色" :
             "";
 
         public void Configure(PlayerCombat player, NpcInteractable orange, NpcInteractable teal,
@@ -49,8 +50,8 @@ namespace Holygrail
         {
             mDirector = Global.Interface.GetSystem<DirectorSystem>();
             mStory = Global.Interface.GetModel<IStoryModel>();
-            mOrangeTree = mOrange.GetComponentInChildren<NpcBehaviourTree>();
-            mTealTree = mTeal.GetComponentInChildren<NpcBehaviourTree>();
+            mOrangeTree = mOrange ? mOrange.GetComponentInChildren<NpcBehaviourTree>() : null;
+            mTealTree = mTeal ? mTeal.GetComponentInChildren<NpcBehaviourTree>() : null;
             mResetSubscription = Global.Interface.RegisterEvent<StoryResetEvent>(_ => ResetVisit());
         }
 

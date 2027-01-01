@@ -4,6 +4,11 @@ Shader "Rondine/Atelier"
     {
         _MainTex ("Baked color", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
+        [HideInInspector] _BaseColor ("Combat tint", Color) = (1,1,1,1)
+        [HideInInspector] _Surface ("Surface", Float) = 0
+        [HideInInspector] _SrcBlend ("Source blend", Float) = 1
+        [HideInInspector] _DstBlend ("Destination blend", Float) = 0
+        [HideInInspector] _ZWrite ("Depth write", Float) = 1
         _LightAmount ("Soft modeling", Range(0,1)) = 0.3
     }
     SubShader
@@ -12,7 +17,8 @@ Shader "Rondine/Atelier"
         Pass
         {
             Cull Off
-            ZWrite On
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -21,6 +27,7 @@ Shader "Rondine/Atelier"
             sampler2D _MainTex;
             float4 _MainTex_ST;
             half4 _Color;
+            half4 _BaseColor;
             half _LightAmount;
             struct Attributes { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; };
             struct Varyings { float4 pos : SV_POSITION; centroid float2 uv : TEXCOORD0; float3 normal : TEXCOORD1; };
@@ -44,7 +51,7 @@ Shader "Rondine/Atelier"
                 #ifdef UNITY_COLORSPACE_GAMMA
                     light = sqrt(light);
                 #endif
-                return half4(base*light,1);
+                return half4(base*light,1) * _BaseColor;
             }
             ENDCG
         }
